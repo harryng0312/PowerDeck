@@ -1,0 +1,136 @@
+"""No power limit may exceed what the device's maker rates it for.
+
+The Win 5's own BIOS takes STAPM up to 80W and PPT up to 85W, well under the
+120W the chip allows.
+"""
+from __future__ import annotations
+
+import subprocess
+import unittest
+from unittest import mock
+
+import tests.conftest  # noqa: F401
+
+from powerdeck import capabilities
+from powerdeck.hardware import tdp as tdp_mod
+from tests.test_power_source_tdp import _setup
+from tests.test_ppt_and_tdp_range import _run, _smu, _writes
+
+
+def _dmi(vendor, product):
+    values = {"/sys/class/dmi/id/sys_vendor": vendor,
+              "/sys/class/dmi/id/product_name": product}
+    return mock.patch.object(tdp_mod, "read_sysfs",
+                             side_effect=lambda path, default="": values.get(path, default))
+
+
+def _on_win5():
+    return mock.patch.object(tdp_mod, "device_power_cap",
+                             return_value=tdp_mod.PowerCap(stapm=80, ppt=85))
+
+
+def _ryzenadj_args(fn):
+    """Run `fn` and return the wattage arguments ryzenadj was given."""
+    done = subprocess.CompletedProcess([], 0, "", "")
+    with mock.patch.object(tdp_mod, "_find_ryzenadj", return_value="/x/ryzenadj"), \
+         mock.patch.object(tdp_mod.subprocess, "run", return_value=done) as run:
+        fn()
+    args = dict(a.lstrip("-").split("=") for a in run.call_args[0][0][1:])
+    return {k: int(v) // 1000 for k, v in args.items() if k.endswith("-limit") and k != "tctl-temp"}
+
+
+def _capped_setup(*args, **kwargs):
+    p = _setup(*args, **kwargs)
+    c = p.capabilities
+    c.tdp_max, c.tdp_fast_max, c.tdp_slow_max = 80, 85, 85
+    return p
+
+
+class DeviceCapTests(unittest.TestCase):
+    def test_only_the_gpd_win_5_is_capped(self):
+        for vendor, product, cap in (("GPD", "G1618-05", (80, 85)),
+                                     ("GPD", "G1618-04", None),
+                                     ("ASUSTeK", "G1618-05", None)):
+            with _dmi(vendor, product):
+                self.assertEqual(tdp_mod.device_power_cap(), cap, (vendor, product))
+
+    def test_every_ryzenadj_limit_is_clamped(self):
+        with _on_win5():
+            args = _ryzenadj_args(lambda: tdp_mod.set_tdp_native(
+                120, stapm_limit=120_000, fast_limit=120_000,
+                sustained_limit=100_000, apu_slow_limit=120_000))
+        self.assertEqual(args, {"stapm-limit": 80, "fast-limit": 85,
+                                "slow-limit": 85, "apu-slow-limit": 85})
+
+    def test_other_devices_are_not_clamped(self):
+        with mock.patch.object(tdp_mod, "device_power_cap", return_value=None):
+            args = _ryzenadj_args(lambda: tdp_mod.set_tdp_native(120))
+        self.assertEqual(args["stapm-limit"], 120)
+
+    def test_rapl_fallback_is_clamped(self):
+        with _on_win5(), mock.patch.object(tdp_mod, "file_exists", return_value=True), \
+             mock.patch.object(tdp_mod, "write_sysfs", return_value=True) as write:
+            tdp_mod.set_tdp_sysfs(120)
+        self.assertEqual(write.call_args[0][1], "80000000")
+
+    def test_slider_limits_stop_at_the_cap(self):
+        with _on_win5(), \
+             mock.patch.object(capabilities, "_tdp_limits_from_processor_db",
+                               return_value=(4, 120, 90)), \
+             mock.patch.object(capabilities, "_tdp_burst_ceilings",
+                               return_value=(120, 100, 25)):
+            c = capabilities.detect()
+        self.assertEqual((c.tdp_max, c.tdp_fast_max, c.tdp_slow_max, c.default_tdp),
+                         (80, 85, 85, 80))
+
+
+class SavedValueTests(unittest.TestCase):
+    def test_a_higher_saved_tdp_is_applied_at_the_cap(self):
+        p = _capped_setup("ac", tdp=90)
+        calls, patch = _writes()
+        with _on_win5(), patch:
+            self.assertEqual(p._effective_tdp(p.current_profile), (80, "set"))
+            p._apply_power(p.current_profile)
+        self.assertEqual(calls, [(80, 85, 85, 85)])
+        self.assertEqual(p.current_profile.tdp, 90, "the saved value is kept")
+
+    def test_higher_bios_limits_are_recorded_at_the_cap(self):
+        p = _capped_setup("ac", bios=None)
+        with _on_win5(), _smu(90.0, 95.0, 90.0), \
+             mock.patch.object(p, "_boot_id", return_value="b2"):
+            p._capture_firmware_limits()
+        saved = p.persistent.get("firmware_limits")
+        self.assertEqual((saved["stapm"], saved["fast"], saved["slow"], saved["apu_slow"]),
+                         (80, 85, 85, 85))
+
+    def test_ppt_may_sit_above_the_stapm_cap(self):
+        p = _capped_setup("ac", tdp=75)
+        calls, patch = _writes()
+        with _on_win5(), patch:
+            p._apply_power(p.current_profile)
+        self.assertEqual(calls, [(75, 85, 82, 85)])
+
+
+class FirmwareOwnedTests(unittest.TestCase):
+    """AC with nothing set: the BIOS owns the limits, but only up to the cap."""
+
+    def _verify(self, live_fast):
+        p = _capped_setup("ac")
+        calls, patch = _writes()
+        with _on_win5(), patch, _smu(45.0, live_fast, 50.0):
+            for _ in range(20):
+                p._verify_tdp_limit()
+        return p, calls
+
+    def test_limits_within_the_cap_are_left_alone(self):
+        _, calls = self._verify(85.0)
+        self.assertEqual(calls, [])
+
+    def test_limits_above_the_cap_are_pulled_back_without_looping(self):
+        p, calls = self._verify(95.0)
+        self.assertEqual(calls[0], (45, 55, 50, 55))
+        self.assertEqual(len(calls), p.DRIFT_MAX_FAILED_ASSERTS)
+
+
+if __name__ == "__main__":
+    unittest.main()

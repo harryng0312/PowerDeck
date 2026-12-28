@@ -370,9 +370,10 @@ class Plugin:
         with self._profile_lock:
             profile = self.current_profile
             watts, source = self._effective_tdp(profile)
-        if watts is None or (source == "firmware" and not profile.pptCustom):
-            return
         caps = self.capabilities
+        if watts is None or (source == "firmware" and not profile.pptCustom):
+            self._hold_device_cap()
+            return
         if not caps or not caps.power_control.native_tdp_available:
             return
 
@@ -419,6 +420,33 @@ class Plugin:
             decky_plugin.logger.warning("TDP re-apply failed")
             return
         self._tdp_last_assert = watts
+
+    def _hold_device_cap(self) -> None:
+        """Pull BIOS-owned limits back under the maker's ceiling.
+
+        The BIOS owns the limits here, so nothing else is enforced. Stands
+        down like the TDP watchdog when something keeps undoing it.
+        """
+        cap = tdp_mod.device_power_cap()
+        if not cap:
+            return
+        live = tdp_mod.get_smu_info() or {}
+        over = any(
+            live.get(name, 0) > ceiling + self.TDP_TOLERANCE_W
+            for name, ceiling in (("STAPM LIMIT", cap.stapm),
+                                  ("PPT LIMIT FAST", cap.ppt),
+                                  ("PPT LIMIT SLOW", cap.ppt))
+        )
+        if not over:
+            self._tdp_disagree_count = 0
+            return
+        if self._tdp_disagree_count >= self.DRIFT_MAX_FAILED_ASSERTS:
+            return
+        self._tdp_disagree_count += 1
+        decky_plugin.logger.info(
+            f"Firmware limits exceed STAPM {cap.stapm}W / PPT {cap.ppt}W; re-applying capped values"
+        )
+        self._restore_firmware_limits()
 
     def _verify_gpu_mode(self, resume: bool = False) -> None:
         """Re-apply the profile's GPU power mode when hardware moved off it.
@@ -784,7 +812,9 @@ class Plugin:
         values are never stored, so they follow later changes.
         """
         if profile.tdp is not None:
-            return profile.tdp, "set"
+            # A value saved above the maker's rating is applied at the rating.
+            cap = tdp_mod.device_power_cap()
+            return (min(profile.tdp, cap.stapm) if cap else profile.tdp), "set"
         caps = self.capabilities
         if not caps or not caps.power_control.native_tdp_available:
             return None, "firmware"
@@ -852,12 +882,18 @@ class Plugin:
             self.persistent.set("firmware_limits", None)
             return
 
+        cap = tdp_mod.device_power_cap()
+
+        def capped(value, ceiling) -> int:
+            value = int(round(value))
+            return min(value, ceiling) if cap else value
+
         def watts(name: str) -> int:
-            return int(round(live.get(name) or stapm))
+            return capped(live.get(name) or stapm, cap and cap.ppt)
 
         self.persistent.set("firmware_limits", {
             "boot_id": boot_id,
-            "stapm": int(round(stapm)),
+            "stapm": capped(stapm, cap and cap.stapm),
             "fast": watts("PPT LIMIT FAST"),
             "slow": watts("PPT LIMIT SLOW"),
             "apu_slow": watts("PPT LIMIT APU"),

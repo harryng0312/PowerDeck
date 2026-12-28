@@ -19,7 +19,7 @@ import os
 import re
 import shutil
 import subprocess
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, NamedTuple, Optional, Tuple
 
 from .._env import clean_env
 from ._sysfs import file_exists, read_sysfs, write_sysfs
@@ -67,6 +67,26 @@ def is_strix_halo() -> bool:
     except OSError:
         pass
     return False
+
+
+class PowerCap(NamedTuple):
+    stapm: int  # sustained limit
+    ppt: int    # fast and slow limits
+
+
+# Highest wattage a device's maker rates it for, by DMI (vendor, product).
+# No limit PowerDeck writes may exceed it, whatever the chip itself allows.
+DEVICE_POWER_CAPS = {
+    ("GPD", "G1618-05"): PowerCap(stapm=80, ppt=85),  # GPD Win 5, per its BIOS
+}
+
+
+def device_power_cap() -> Optional[PowerCap]:
+    """The maker's ceilings for this machine, or None when none are listed."""
+    return DEVICE_POWER_CAPS.get((
+        read_sysfs("/sys/class/dmi/id/sys_vendor"),
+        read_sysfs("/sys/class/dmi/id/product_name"),
+    ))
 
 
 # Highest the fast/slow PPT windows may sit above STAPM.
@@ -175,6 +195,17 @@ def set_tdp_native(
     if stapm_limit is None:
         stapm_limit = mw
 
+    # Every ryzenadj write passes through here, so this is where the maker's
+    # ceiling holds for saved profiles, BIOS values and bursts alike.
+    cap = device_power_cap()
+    if cap:
+        ppt_mw = cap.ppt * 1000
+        stapm_limit = min(stapm_limit, cap.stapm * 1000)
+        fast_limit = min(fast_limit, ppt_mw)
+        sustained_limit = min(sustained_limit, ppt_mw)
+        if apu_slow_limit is not None:
+            apu_slow_limit = min(apu_slow_limit, ppt_mw)
+
     cmd = [
         path,
         f"--stapm-limit={stapm_limit}",
@@ -228,7 +259,8 @@ def set_tdp_sysfs(watts: int) -> bool:
     path = "/sys/class/powercap/intel-rapl:0/constraint_0_power_limit_uw"
     if not file_exists(path):
         return False
-    uw = int(watts * 1_000_000)
+    cap = device_power_cap()
+    uw = int((min(watts, cap.stapm) if cap else watts) * 1_000_000)
     return write_sysfs(path, str(uw))
 
 

@@ -22,6 +22,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Dict, List, Optional, Tuple
 
 from ._env import clean_env
+from .hardware import tdp as tdp_mod
 
 
 # Files that indicate this device supports the relevant control.
@@ -527,6 +528,19 @@ def _supports_usb_power_mgmt() -> bool:
     return False
 
 
+def _apply_device_power_cap(caps: Capabilities) -> None:
+    """Keep the sliders within what the device's maker rates it for."""
+    cap = tdp_mod.device_power_cap()
+    if not cap:
+        return
+    caps.tdp_max = min(caps.tdp_max, cap.stapm)
+    caps.default_tdp = min(caps.default_tdp, cap.stapm)
+    if caps.tdp_fast_max:
+        caps.tdp_fast_max = min(caps.tdp_fast_max, cap.ppt)
+    if caps.tdp_slow_max:
+        caps.tdp_slow_max = min(caps.tdp_slow_max, cap.ppt)
+
+
 def detect() -> Capabilities:
     """Run all detection. Synchronous - returns a populated Capabilities object."""
     caps = Capabilities()
@@ -561,6 +575,7 @@ def detect() -> Capabilities:
     # TDP limits
     caps.tdp_min, caps.tdp_max, caps.default_tdp = _tdp_limits_from_processor_db()
     caps.tdp_fast_max, caps.tdp_slow_max, caps.tdp_burst_delta = _tdp_burst_ceilings()
+    _apply_device_power_cap(caps)
 
     # Fan
     caps.has_fan_control = any(
