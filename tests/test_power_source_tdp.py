@@ -41,10 +41,10 @@ def _apply(p):
 
 class DerivedTdpTests(unittest.TestCase):
     def test_battery_is_two_thirds_of_the_ac_setting(self):
-        self.assertEqual(_apply(_setup("battery", sibling=90)), [(60, 85, 66, 85)])
+        self.assertEqual(_apply(_setup("battery", sibling=90)), [(60, 78, 66, 78)])
 
     def test_ac_is_three_halves_of_the_battery_setting(self):
-        self.assertEqual(_apply(_setup("ac", sibling=40)), [(60, 85, 66, 85)])
+        self.assertEqual(_apply(_setup("ac", sibling=40)), [(60, 78, 66, 78)])
 
     def test_own_setting_is_never_replaced(self):
         calls = _apply(_setup("battery", tdp=50, sibling=90))
@@ -52,7 +52,7 @@ class DerivedTdpTests(unittest.TestCase):
 
     def test_battery_goes_below_the_published_ctdp(self):
         calls = _apply(_setup("battery", sibling=45))
-        self.assertEqual(calls, [(30, 55, 33, 55)])
+        self.assertEqual(calls, [(30, 39, 33, 39)])
 
     def test_derived_ac_may_be_below_the_published_ctdp(self):
         self.assertEqual(_apply(_setup("ac", sibling=20))[0][0], 30)

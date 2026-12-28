@@ -984,8 +984,8 @@ class Plugin:
                 ppt["fast"], ppt["slow"] = base["fast"], base["slow"]
             else:
                 _, ppt["fast"], ppt["slow"] = self._ppt_limits(self.current_profile, watts)
-            ppt["fast_max"] = caps.tdp_fast_max
-            ppt["slow_max"] = caps.tdp_slow_max
+            ppt["fast_max"] = tdp_mod.ppt_ceiling(watts, caps.tdp_fast_max)
+            ppt["slow_max"] = tdp_mod.ppt_ceiling(watts, caps.tdp_slow_max)
         return {
             "plugin_version": updates.current_version(),
             "plugin_loader_restart_in_progress": False,

@@ -795,7 +795,7 @@ class TieredBurstTests(unittest.TestCase):
     def test_burst_above_sustained_at_moderate_wattage(self):
         self.assertEqual(
             tdp_mod.tiered_limits(55, fast_max=120, slow_max=100, burst_delta=25),
-            (55, 80, 60),
+            (55, 71, 60),
         )
 
     def test_no_ceilings_collapses_to_sustained(self):

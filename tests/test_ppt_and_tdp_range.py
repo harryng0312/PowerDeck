@@ -73,13 +73,34 @@ class CustomLimitsTests(unittest.TestCase):
         self.assertEqual(self._limits(110, 40, 40), (110, 120, 100))
 
     def test_fast_never_below_slow(self):
-        self.assertEqual(self._limits(45, 0, 20), (45, 65, 65))
+        self.assertEqual(self._limits(45, 0, 10), (45, 55, 55))
 
     def test_negative_offset_is_floored_at_tdp(self):
         self.assertEqual(self._limits(60, -10, -10), (60, 60, 60))
 
     def test_missing_offsets_use_the_default_formula(self):
-        self.assertEqual(self._limits(45, None, None), (45, 70, 49))
+        self.assertEqual(self._limits(45, None, None), (45, 58, 49))
+
+
+class PptHeadroomTests(unittest.TestCase):
+    """Neither PPT window may exceed STAPM by more than 30%."""
+
+    def test_custom_offsets_stop_at_30_percent(self):
+        limits = tdp_mod.custom_limits(45, fast_offset=80, slow_offset=80, **CEIL)
+        self.assertEqual(limits, (45, 58, 58))  # 58.5 rounds down
+
+    def test_default_formula_stops_at_30_percent(self):
+        self.assertEqual(tdp_mod.tiered_limits(30, **CEIL), (30, 39, 33))
+        self.assertEqual(tdp_mod.tiered_limits(15, **CEIL), (15, 19, 16))
+
+    def test_chip_ceiling_still_wins_when_lower(self):
+        limits = tdp_mod.custom_limits(110, fast_offset=80, slow_offset=80, **CEIL)
+        self.assertEqual(limits, (110, 120, 100))
+
+    def test_offset_above_the_cap_returns_when_tdp_rises(self):
+        offsets = {"fast_offset": 20, "slow_offset": 5}
+        self.assertEqual(tdp_mod.custom_limits(30, **offsets, **CEIL), (30, 39, 35))
+        self.assertEqual(tdp_mod.custom_limits(90, **offsets, **CEIL), (90, 110, 95))
 
 
 class ApplyPptTests(unittest.TestCase):
@@ -88,7 +109,7 @@ class ApplyPptTests(unittest.TestCase):
         calls, patch = _writes()
         with patch:
             p._apply_field("tdp", 45)
-        self.assertEqual(calls, [(45, 70, 49, 70)])
+        self.assertEqual(calls, [(45, 58, 49, 58)])
 
     def test_switch_on_writes_offsets(self):
         p = _plugin(pptCustom=True, fastPptOffset=10, slowPptOffset=5)
@@ -118,8 +139,8 @@ class ApplyPptTests(unittest.TestCase):
         p = _plugin(pptCustom=True, fastPptOffset=10, slowPptOffset=5)
         calls, patch = _writes()
         with patch:
-            _run(p.apply_settings({"slowPptOffset": 20, "fastPptOffset": 20}))
-        self.assertEqual(calls, [(45, 65, 65, 65)])
+            _run(p.apply_settings({"slowPptOffset": 12, "fastPptOffset": 12}))
+        self.assertEqual(calls, [(45, 57, 57, 57)])
 
     def test_rejected_write_is_not_persisted(self):
         p = _plugin(pptCustom=True, fastPptOffset=10, slowPptOffset=5)
@@ -161,7 +182,7 @@ class PptWatchdogTests(unittest.TestCase):
         calls, patch = _writes()
         with patch, _smu(45.0, 55.0, 50.0):
             p._verify_tdp_limit()
-        self.assertEqual(calls, [(45, 70, 49, 70)])
+        self.assertEqual(calls, [(45, 58, 49, 58)])
 
     def test_checks_all_three_on_a_chip_without_measured_ceilings(self):
         p = _plugin(tdp=45, measured=False)
@@ -248,7 +269,7 @@ class PptStateTests(unittest.TestCase):
         ppt = _run(p.get_state())["capabilities"]["ppt"]
         self.assertEqual(
             ppt,
-            {"available": True, "fast": 55, "slow": 50, "fast_max": 120, "slow_max": 100},
+            {"available": True, "fast": 55, "slow": 50, "fast_max": 58, "slow_max": 58},
         )
 
     def test_state_hides_ppt_without_measured_ceilings(self):

@@ -69,6 +69,19 @@ def is_strix_halo() -> bool:
     return False
 
 
+# Highest the fast/slow PPT windows may sit above STAPM.
+PPT_HEADROOM_PERCENT = 30
+
+
+def ppt_ceiling(watts: int, chip_max: Optional[int] = None) -> int:
+    """Highest fast or slow PPT allowed at a sustained ``watts``.
+
+    Rounds down, and never exceeds the part's measured ceiling.
+    """
+    ceiling = int(watts) * (100 + PPT_HEADROOM_PERCENT) // 100
+    return min(ceiling, chip_max) if chip_max else ceiling
+
+
 def tiered_limits(
     watts: int,
     *,
@@ -83,7 +96,7 @@ def tiered_limits(
     above STAPM so a brief load does not get pre-emptively throttled to
     the sustained figure.
 
-      fast = min(stapm + burst_delta, fast_max)
+      fast = min(stapm + burst_delta, ppt_ceiling(stapm, fast_max))
       slow = min(stapm * 1.1,           slow_max)
 
     Without measured ceilings for the part, all three collapse to the
@@ -101,10 +114,7 @@ def tiered_limits(
         return stapm, stapm, stapm
 
     delta = burst_delta if burst_delta and burst_delta > 0 else 25
-    fast = stapm + delta
-    if fast_max:
-        fast = min(fast, fast_max)
-    fast = max(fast, stapm)
+    fast = max(min(stapm + delta, ppt_ceiling(stapm, fast_max)), stapm)
 
     slow = int(stapm * 1.1)
     if slow_max:
@@ -124,20 +134,16 @@ def custom_limits(
 ) -> Tuple[int, int, int]:
     """Return (stapm, fast, slow) for user-chosen offsets above ``watts``.
 
-    Each limit is capped at the part's measured ceiling and ``fast`` is never
+    Each limit is capped by ppt_ceiling() and ``fast`` is never
     below ``slow``. A ``None`` offset keeps the tiered_limits() value.
     """
     stapm, fast, slow = tiered_limits(
         watts, fast_max=fast_max, slow_max=slow_max, burst_delta=burst_delta
     )
     if slow_offset is not None:
-        slow = stapm + max(0, int(slow_offset))
-        if slow_max:
-            slow = min(slow, slow_max)
+        slow = min(stapm + max(0, int(slow_offset)), ppt_ceiling(stapm, slow_max))
     if fast_offset is not None:
-        fast = stapm + max(0, int(fast_offset))
-        if fast_max:
-            fast = min(fast, fast_max)
+        fast = min(stapm + max(0, int(fast_offset)), ppt_ceiling(stapm, fast_max))
     return stapm, max(fast, slow), slow
 
 
