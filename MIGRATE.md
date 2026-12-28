@@ -1,107 +1,113 @@
-# Chuyển từ PowerDeck bản gốc sang bản `_ppt`
+# Moving from the original PowerDeck to the `_ppt` build
 
-Áp dụng cho máy đang cài PowerDeck của `fewtarius` qua Decky Loader.
+For machines that have `fewtarius`'s PowerDeck installed through Decky Loader.
 
-## Chuẩn bị
+## Before you start
 
-- Ba file `PowerDeck_ppt.zip`, `migrate.sh` và `check.sh`, lấy từ trang
-  [Releases](https://github.com/harryng0312/PowerDeck/releases). Nếu tự build,
-  xem [BUILD.md](BUILD.md).
-- Đặt cả ba file vào cùng một thư mục trên máy chơi game, ví dụ `~/Downloads`.
-- Máy đã đặt mật khẩu sudo (chạy `passwd` nếu chưa đặt).
+- Get the three files `PowerDeck_ppt.zip`, `migrate.sh` and `check.sh` from the
+  [Releases](https://github.com/harryng0312/PowerDeck/releases) page. To build
+  them yourself, see [BUILD.md](BUILD.md).
+- Put all three in the same folder on the handheld, for example `~/Downloads`.
+- A sudo password must be set on the machine (run `passwd` if you have not set
+  one).
 
-## Các bước
+## Steps
 
-1. Chuyển sang **Desktop Mode** và mở Konsole.
-2. Kiểm tra máy có điều khiển được TDP không (script chỉ đọc, không sửa gì):
+1. Switch to **Desktop Mode** and open Konsole.
+2. Check that the machine can control TDP (the script only reads, it changes
+   nothing):
 
    ```bash
    cd ~/Downloads
    sudo bash check.sh PowerDeck_ppt.zip
    ```
 
-   Sửa hết các dòng `FAIL` trước khi đi tiếp. Xem [Điều kiện máy](#điều-kiện-máy).
-3. Chạy script cài đặt:
+   Fix every `FAIL` line before going on. See
+   [Machine requirements](#machine-requirements).
+3. Run the install script:
 
    ```bash
    sudo bash migrate.sh PowerDeck_ppt.zip --reset-tdp
    ```
 
-4. **Khởi động lại máy** (`sudo reboot`). Bước này bắt buộc.
-5. Vào Gaming Mode, mở PowerDeck trong menu Decky và kiểm tra như ở mục
-   [Kiểm tra](#kiểm-tra).
+4. **Reboot** (`sudo reboot`). This step is required.
+5. Go to Gaming Mode, open PowerDeck in the Decky menu and check it as described
+   in [Verify](#verify).
 
-### Có dùng `--reset-tdp` không?
+### Should you use `--reset-tdp`?
 
-Bản cũ lưu sẵn một mức TDP vào profile, kể cả khi bạn chưa từng kéo thanh trượt.
-Bản `_ppt` coi mức đã lưu là do bạn chọn.
+The original plugin saves a TDP value into your profiles even if you never moved
+the slider. The `_ppt` build treats any saved value as your own choice.
 
-| Cách chạy | Kết quả |
+| How you run it | Result |
 | --- | --- |
-| Có `--reset-tdp` | Xoá TDP trong mọi profile. Cắm sạc dùng mức BIOS, dùng pin bằng 2/3 mức đó. |
-| Không có | Giữ nguyên TDP cũ. Profile nào đã có TDP thì không áp dụng quy tắc 2/3. |
+| With `--reset-tdp` | TDP is cleared in every profile. On AC the BIOS value is used, on battery 2/3 of it. |
+| Without it | Old TDP values are kept. A profile that already has a TDP does not get the 2/3 rule. |
 
-Các thiết lập khác trong profile (EPP, governor, quạt, GPU) được giữ nguyên ở cả
-hai cách.
+Other profile settings (EPP, governor, fan, GPU) are kept either way.
 
-## Điều kiện máy
+## Machine requirements
 
-| `check.sh` kiểm tra | Nếu không đạt |
+| `check.sh` checks | If it fails |
 | --- | --- |
-| Secure Boot đang tắt | Tắt trong BIOS. Plugin không dùng `ryzenadj` khi Secure Boot bật. |
-| `ryzenadj` đọc được chip | Trên Bazzite: `sudo rpm-ostree kargs --append-if-missing=iomem=relaxed` rồi `sudo reboot`. |
-| Handheld Daemon không chạy | Chỉ là cảnh báo. Tắt phần TDP của nó để hai bên không ghi đè nhau. |
+| Secure Boot is off | Turn it off in the BIOS. The plugin does not use `ryzenadj` while Secure Boot is on. |
+| `ryzenadj` can read the chip | On Bazzite: `sudo rpm-ostree kargs --append-if-missing=iomem=relaxed`, then `sudo reboot`. |
+| Handheld Daemon is not running | Only a warning. Turn off its TDP control so the two do not overwrite each other. |
 
-## Script làm gì
+## What the script does
 
-1. Kiểm tra file zip. Nếu zip thiếu file thì dừng, không đụng vào máy.
-2. Dừng Decky (`plugin_loader`).
-3. Sao lưu plugin và thiết lập cũ vào `~/powerdeck-backup-<ngày-giờ>/`.
-4. Thay thư mục `~/homebrew/plugins/PowerDeck`.
-5. Nếu có `--reset-tdp`: đặt TDP trong các profile về tự động.
+1. Checks the zip file. If anything is missing from it, the script stops without
+   touching the machine.
+2. Stops Decky (`plugin_loader`).
+3. Backs up the old plugin and its settings to
+   `~/powerdeck-backup-<date-time>/`.
+4. Replaces the `~/homebrew/plugins/PowerDeck` folder.
+5. With `--reset-tdp`: sets the TDP in your profiles back to automatic.
 
-Decky được để ở trạng thái dừng cho đến khi bạn khởi động lại. Lý do: chip vẫn
-đang giữ công suất do bản cũ ghi, và bản mới sẽ nhầm đó là mức BIOS.
+Decky stays stopped until you reboot. The reason: the chip is still holding the
+power limits the old plugin wrote, and the new one would mistake them for the
+BIOS values.
 
-## Kiểm tra
+## Verify
 
-- Thanh TDP ghi `(auto)` hoặc `(firmware)` nếu bạn đã dùng `--reset-tdp`.
-- Trong phần TDP có công tắc **Custom PPT** và **Custom TDP Range**.
-- Công tắc profile theo game đang đúng ý bạn. Bản rất cũ lưu công tắc này ở chỗ
-  khác nên bạn có thể phải bật/tắt lại.
-- Rút sạc rồi cắm lại, mức TDP phải tự đổi theo.
+- The TDP slider reads `(auto)` or `(firmware)` if you used `--reset-tdp`.
+- The TDP section has the **Custom PPT** and **Custom TDP Range** toggles.
+- The per-game profile toggle is set the way you want. Very old versions stored
+  this toggle elsewhere, so you may have to turn it on or off again.
+- Unplug the charger and plug it back in: the TDP should change on its own.
 
-Xem công suất thực tế trên chip:
+To see the power limits on the chip:
 
 ```bash
 sudo ~/homebrew/plugins/PowerDeck/RyzenAdj/build/ryzenadj -i
 ```
 
-## Quay lại bản cũ
+## Going back to the original
 
-Đường dẫn thư mục sao lưu được in ra khi chạy script.
+The script prints the path of the backup folder when it runs.
 
 ```bash
-sudo bash migrate.sh --restore ~/powerdeck-backup-<ngày-giờ>
+sudo bash migrate.sh --restore ~/powerdeck-backup-<date-time>
 sudo reboot
 ```
 
-Lệnh này khôi phục cả plugin lẫn thiết lập. Những thay đổi bạn làm sau khi
-chuyển sang bản `_ppt` sẽ mất.
+This restores both the plugin and its settings. Changes you made after moving to
+the `_ppt` build are lost.
 
-## Lưu ý
+## Notes
 
-- **Cập nhật:** nút cập nhật trong plugin lấy bản từ
-  `harryng0312/PowerDeck`, không lấy bản gốc.
-- **Không chạy `install.sh`:** script đó tải bản gốc và ghi đè bản `_ppt`.
-- **Cài không cần script:** bật Developer Mode trong Decky, chọn
-  *Developer → Install Plugin from ZIP File*, rồi khởi động lại máy. Cách này
-  không sao lưu và không xoá TDP cũ.
+- **Updates:** the update button in the plugin downloads from
+  `harryng0312/PowerDeck`, not from the original project.
+- **Do not run `install.sh`:** it downloads the original plugin and overwrites
+  the `_ppt` build.
+- **Installing without the script:** turn on Developer Mode in Decky, choose
+  *Developer → Install Plugin from ZIP File*, then reboot. This way makes no
+  backup and does not clear old TDP values.
 
-## Lỗi thường gặp
+## Troubleshooting
 
-| Hiện tượng | Cách xử lý |
+| Symptom | Fix |
 | --- | --- |
-| `Decky Loader not found` | Chạy bằng `sudo` từ tài khoản đã cài Decky, hoặc đặt đường dẫn: `sudo HOMEBREW=/home/deck/homebrew bash migrate.sh ...` |
-| Script dừng giữa chừng, Decky không hiện | `sudo systemctl start plugin_loader` |
-| Không thấy thanh TDP | Xem log: `sudo journalctl -u plugin_loader \| grep PowerDeck`. Secure Boot bật sẽ chặn `ryzenadj`. |
+| `Decky Loader not found` | Run with `sudo` from the account that has Decky installed, or give the path: `sudo HOMEBREW=/home/deck/homebrew bash migrate.sh ...` |
+| The script stopped partway and Decky does not show up | `sudo systemctl start plugin_loader` |
+| No TDP slider | Read the log: `sudo journalctl -u plugin_loader \| grep PowerDeck`. Secure Boot blocks `ryzenadj`. |
