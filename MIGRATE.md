@@ -6,7 +6,7 @@
 
 - Ba file `PowerDeck_ppt.zip`, `migrate.sh` và `check.sh`, lấy từ trang
   [Releases](https://github.com/harryng0312/PowerDeck/releases). Nếu tự build,
-  chạy `./package.sh` trên máy tính có Docker, file zip nằm ở `out/`.
+  xem [BUILD.md](BUILD.md).
 - Đặt cả ba file vào cùng một thư mục trên máy chơi game, ví dụ `~/Downloads`.
 - Máy đã đặt mật khẩu sudo (chạy `passwd` nếu chưa đặt).
 
