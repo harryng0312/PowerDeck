@@ -13,7 +13,7 @@ from unittest import mock
 
 import tests.conftest  # noqa: F401
 
-from powerdeck.hardware import tdp as tdp_mod
+from powerdeck.hardware import ac as ac_mod, tdp as tdp_mod
 from powerdeck.state import PowerProfile
 from tests.test_ppt_and_tdp_range import CEIL, _plugin, _run, _smu, _writes
 
@@ -113,6 +113,22 @@ class BiosCaptureTests(unittest.TestCase):
         p = _setup(bios=dict(BIOS, boot_id="b1", stapm=80))
         self.assertEqual(self._capture(p, "b1")["stapm"], 80)
         self.assertEqual(self._capture(p, "b2")["stapm"], 45)
+
+
+class PerGameToggleTests(unittest.TestCase):
+    def test_turning_it_off_mid_game_loads_the_default_profile(self):
+        p = _setup("ac")
+        self.addCleanup(p.persistent.set, "per_game_profiles_enabled", True)
+        p.profile_store.save("00000000_ac", PowerProfile())
+        p.current_profile_id = "570_ac"
+        p.current_profile = PowerProfile(tdp=110)
+        _, patch = _writes()
+        with patch, mock.patch.object(ac_mod, "get_ac_power_status", return_value=True):
+            _run(p.set_per_game_profiles_enabled(False))
+        self.assertEqual(p.current_profile_id, "00000000_ac")
+        self.assertIsNone(p.current_profile.tdp, "the game's TDP must not stay active")
+        self.assertEqual(p.profile_store.load("570_ac").tdp, 110, "game profile is saved")
+        self.assertIsNone(p.profile_store.load("00000000_ac").tdp)
 
 
 class DerivedStateTests(unittest.TestCase):

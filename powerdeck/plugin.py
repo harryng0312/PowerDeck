@@ -1174,11 +1174,15 @@ class Plugin:
         self.persistent.set("per_game_profiles_enabled", bool(enabled))
         if not enabled:
             state = await self.get_state()
-            self.current_profile_id = make_profile_id(GAME_DEFAULT_ID, state["ac_power"])
             self.persistent.set("last_game_id", GAME_DEFAULT_ID)
             # Apply the base profile so hardware immediately reflects
             # the non-per-game setting without waiting for the monitor.
-            self.switch_active_profile(self.current_profile_id)
+            # switch_active_profile() sets current_profile_id itself; setting
+            # it beforehand makes the call return early, which left the
+            # game's profile live under the default id.
+            self.switch_active_profile(
+                make_profile_id(GAME_DEFAULT_ID, state["ac_power"])
+            )
             # Update monitor seed so it doesn't immediately re-switch.
             self._last_detected_game_id = GAME_DEFAULT_ID
         elif self._last_detected_game_id == GAME_DEFAULT_ID:
