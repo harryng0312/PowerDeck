@@ -247,6 +247,7 @@ jobs:
           files: |
             /tmp/artifacts/PowerDeck/PowerDeck_ppt.zip
             migrate.sh
+            check.sh
           tag_name: ${{ github.ref_name }}
           name: "PowerDeck v${{ steps.get_version.outputs.version }}"
           body: |

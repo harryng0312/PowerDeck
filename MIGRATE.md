@@ -4,24 +4,31 @@
 
 ## Chuẩn bị
 
-- Hai file `PowerDeck_ppt.zip` và `migrate.sh`, lấy từ trang
+- Ba file `PowerDeck_ppt.zip`, `migrate.sh` và `check.sh`, lấy từ trang
   [Releases](https://github.com/harryng0312/PowerDeck/releases). Nếu tự build,
   chạy `./package.sh` trên máy tính có Docker, file zip nằm ở `out/`.
-- Đặt cả hai file vào cùng một thư mục trên máy chơi game, ví dụ `~/Downloads`.
+- Đặt cả ba file vào cùng một thư mục trên máy chơi game, ví dụ `~/Downloads`.
 - Máy đã đặt mật khẩu sudo (chạy `passwd` nếu chưa đặt).
 
 ## Các bước
 
 1. Chuyển sang **Desktop Mode** và mở Konsole.
-2. Chạy script:
+2. Kiểm tra máy có điều khiển được TDP không (script chỉ đọc, không sửa gì):
 
    ```bash
    cd ~/Downloads
+   sudo bash check.sh PowerDeck_ppt.zip
+   ```
+
+   Sửa hết các dòng `FAIL` trước khi đi tiếp. Xem [Điều kiện máy](#điều-kiện-máy).
+3. Chạy script cài đặt:
+
+   ```bash
    sudo bash migrate.sh PowerDeck_ppt.zip --reset-tdp
    ```
 
-3. **Khởi động lại máy** (`sudo reboot`). Bước này bắt buộc.
-4. Vào Gaming Mode, mở PowerDeck trong menu Decky và kiểm tra như ở mục
+4. **Khởi động lại máy** (`sudo reboot`). Bước này bắt buộc.
+5. Vào Gaming Mode, mở PowerDeck trong menu Decky và kiểm tra như ở mục
    [Kiểm tra](#kiểm-tra).
 
 ### Có dùng `--reset-tdp` không?
@@ -36,6 +43,14 @@ Bản `_ppt` coi mức đã lưu là do bạn chọn.
 
 Các thiết lập khác trong profile (EPP, governor, quạt, GPU) được giữ nguyên ở cả
 hai cách.
+
+## Điều kiện máy
+
+| `check.sh` kiểm tra | Nếu không đạt |
+| --- | --- |
+| Secure Boot đang tắt | Tắt trong BIOS. Plugin không dùng `ryzenadj` khi Secure Boot bật. |
+| `ryzenadj` đọc được chip | Trên Bazzite: `sudo rpm-ostree kargs --append-if-missing=iomem=relaxed` rồi `sudo reboot`. |
+| Handheld Daemon không chạy | Chỉ là cảnh báo. Tắt phần TDP của nó để hai bên không ghi đè nhau. |
 
 ## Script làm gì
 
