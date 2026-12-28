@@ -50,9 +50,6 @@ def _settings_dir() -> str:
 
 PPT_FIELDS = ("pptCustom", "fastPptOffset", "slowPptOffset")
 
-# Lowest TDP offered on battery. AMD publishes a 45 W cTDP floor for the
-# larger parts, which would leave nothing to save when AC is set near it.
-BATTERY_TDP_FLOOR_W = 15
 # Battery TDP as a share of the plugged-in TDP, when only one side is set.
 BATTERY_TDP_NUM, BATTERY_TDP_DEN = 2, 3
 
@@ -778,10 +775,6 @@ class Plugin:
     def _on_battery_profile(self) -> bool:
         return self.current_profile_id.endswith("_battery")
 
-    def _tdp_floor(self) -> int:
-        floor = self.capabilities.tdp_min if self.capabilities else BATTERY_TDP_FLOOR_W
-        return min(floor, BATTERY_TDP_FLOOR_W) if self._on_battery_profile() else floor
-
     def _effective_tdp(self, profile: PowerProfile) -> Tuple[Optional[int], str]:
         """(watts, source) for the current power source.
 
@@ -801,7 +794,7 @@ class Plugin:
                     else (BATTERY_TDP_DEN, BATTERY_TDP_NUM))
 
         def scaled(watts) -> int:
-            return max(self._tdp_floor(), min(caps.tdp_max, round(watts * num / den)))
+            return max(caps.tdp_min, min(caps.tdp_max, round(watts * num / den)))
 
         game_id = self.current_profile_id.rsplit("_", 1)[0]
         sibling = self.profile_store.load(make_profile_id(game_id, on_battery))
@@ -943,16 +936,13 @@ class Plugin:
 
     def _tdp_range_state(self, caps: capabilities.Capabilities) -> Dict[str, Any]:
         """Saved range, plus slider bounds widened to fit the current TDP."""
-        lowest = min(caps.tdp_min, BATTERY_TDP_FLOOR_W)
-
         def clamp(value, fallback):
             if value is None:
                 value = fallback
-            return max(lowest, min(caps.tdp_max, int(value)))
+            return max(caps.tdp_min, min(caps.tdp_max, int(value)))
 
-        floor = self._tdp_floor()
         enabled = bool(self.persistent.get("tdp_range_enabled", False))
-        low = clamp(self.persistent.get("tdp_range_min"), lowest)
+        low = clamp(self.persistent.get("tdp_range_min"), caps.tdp_min)
         high = max(low, clamp(self.persistent.get("tdp_range_max"), caps.tdp_max))
         watts, _ = self._effective_tdp(self.current_profile)
         current = clamp(watts, caps.default_tdp)
@@ -960,8 +950,8 @@ class Plugin:
             "enabled": enabled,
             "min": low,
             "max": high,
-            "floor": lowest,
-            "slider_min": max(floor, min(low, current)) if enabled else floor,
+            "floor": caps.tdp_min,
+            "slider_min": min(low, current) if enabled else caps.tdp_min,
             "slider_max": max(high, current) if enabled else caps.tdp_max,
         }
 
@@ -1205,8 +1195,7 @@ class Plugin:
     async def set_tdp_range(self, enabled: bool, min_watts: int, max_watts: int) -> bool:
         """Persist the TDP slider bounds. Never changes any profile's TDP."""
         caps = self.capabilities or capabilities.Capabilities()
-        lowest = min(caps.tdp_min, BATTERY_TDP_FLOOR_W)
-        low = max(lowest, min(caps.tdp_max, int(min_watts)))
+        low = max(caps.tdp_min, min(caps.tdp_max, int(min_watts)))
         high = max(low, min(caps.tdp_max, int(max_watts)))
         self.persistent.set("tdp_range_enabled", bool(enabled))
         self.persistent.set("tdp_range_min", low)

@@ -1,7 +1,7 @@
 """Tests for the custom fPPT/sPPT limits and the global TDP slider range.
 
-Ryzen AI MAX+ 395 ceilings are used throughout: fPPT 120 W, sPPT 100 W,
-cTDP 45-120 W. No test touches real hardware.
+Ryzen AI MAX+ 395 limits are used throughout: fPPT 120 W, sPPT 100 W and a
+4-120 W range (detection keeps a 4 W floor, below AMD's 45 W cTDP). No test touches real hardware.
 """
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ def _plugin(tdp=45, measured=True, native=True, **profile):
     p = plugin_module.Plugin()
     c = capabilities.Capabilities()
     c.power_control.native_tdp_available = native
-    c.tdp_min, c.tdp_max, c.default_tdp = 45, 120, 55
+    c.tdp_min, c.tdp_max, c.default_tdp = 4, 120, 55
     if measured:
         c.tdp_fast_max, c.tdp_slow_max, c.tdp_burst_delta = 120, 100, 25
     p.capabilities = c
@@ -209,9 +209,9 @@ class TdpRangeTests(unittest.TestCase):
 
     def test_range_stays_within_the_chip(self):
         p = _plugin()
-        _run(p.set_tdp_range(True, 10, 500))
+        _run(p.set_tdp_range(True, 1, 500))
         r = self._range(p)
-        self.assertEqual((r["min"], r["max"]), (15, 120))
+        self.assertEqual((r["min"], r["max"]), (4, 120))
 
     def test_min_above_max_is_reconciled(self):
         p = _plugin()
@@ -230,7 +230,7 @@ class TdpRangeTests(unittest.TestCase):
         p = _plugin()
         _run(p.set_tdp_range(False, 50, 60))
         r = self._range(p)
-        self.assertEqual((r["slider_min"], r["slider_max"]), (45, 120))
+        self.assertEqual((r["slider_min"], r["slider_max"]), (4, 120))
         self.assertEqual((r["min"], r["max"]), (50, 60))
 
     def test_saving_a_range_does_not_change_tdp(self):

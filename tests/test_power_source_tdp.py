@@ -50,12 +50,15 @@ class DerivedTdpTests(unittest.TestCase):
         calls = _apply(_setup("battery", tdp=50, sibling=90))
         self.assertEqual(calls[0][0], 50)
 
-    def test_battery_may_go_below_the_chip_minimum(self):
+    def test_battery_goes_below_the_published_ctdp(self):
         calls = _apply(_setup("battery", sibling=45))
         self.assertEqual(calls, [(30, 55, 33, 55)])
 
-    def test_derived_ac_stays_at_the_chip_minimum_or_above(self):
-        self.assertEqual(_apply(_setup("ac", sibling=20))[0][0], 45)
+    def test_derived_ac_may_be_below_the_published_ctdp(self):
+        self.assertEqual(_apply(_setup("ac", sibling=20))[0][0], 30)
+
+    def test_derived_value_stops_at_4w(self):
+        self.assertEqual(_apply(_setup("battery", sibling=5))[0][0], 4)
 
     def test_battery_derives_from_bios_when_neither_is_set(self):
         self.assertEqual(_apply(_setup("battery"))[0][0], 30)
@@ -141,9 +144,9 @@ class DerivedStateTests(unittest.TestCase):
         self.assertEqual(self._caps(_setup("ac"))["tdp"],
                          {"watts": 45, "source": "firmware"})
 
-    def test_battery_slider_reaches_15w_and_ac_does_not(self):
-        self.assertEqual(self._caps(_setup("battery"))["tdp_range"]["slider_min"], 15)
-        self.assertEqual(self._caps(_setup("ac"))["tdp_range"]["slider_min"], 45)
+    def test_slider_reaches_4w_on_both_power_sources(self):
+        for source in ("battery", "ac"):
+            self.assertEqual(self._caps(_setup(source))["tdp_range"]["slider_min"], 4)
 
     def test_state_shows_bios_ppt_while_firmware_managed(self):
         ppt = self._caps(_setup("ac"))["ppt"]

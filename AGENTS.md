@@ -493,7 +493,7 @@ Profile structure (via `PowerProfileData` dataclass):
 
 **Drift watchdog:** `_verify_tdp_limit()` compares STAPM, fast and slow against what the profile writes, and re-arms itself on resume. Attempts for a fast/slow-only mismatch are counted apart from STAPM ones, so a chip that clamps them cannot stop STAPM enforcement.
 
-**TDP across power sources:** `tdp=None` is resolved by `_effective_tdp()`: the other source's set value (battery = 2/3, AC = 3/2), else the BIOS STAPM (`firmware_limits`, captured once per boot before the first write). Derived values are never saved. Battery TDP may go down to `BATTERY_TDP_FLOOR_W` (15 W). On AC with neither set, the captured BIOS limits are written back verbatim.
+**TDP across power sources:** `tdp=None` is resolved by `_effective_tdp()`: the other source's set value (battery = 2/3, AC = 3/2), else the BIOS STAPM (`firmware_limits`, captured once per boot before the first write). Derived values are never saved. Derived values are clamped to `caps.tdp_min`..`caps.tdp_max`; detection keeps `tdp_min` at 4 W, below AMD's published cTDP floor, on both power sources. On AC with neither set, the captured BIOS limits are written back verbatim.
 
 ### Sysfs Paths (Key Interfaces)
 

@@ -68,7 +68,7 @@ export interface TdpRange {
   enabled: boolean;
   min: number;
   max: number;
-  // Lowest value the Min slider offers (the battery floor).
+  // Lowest value the Min slider offers.
   floor: number;
   // Bounds for the TDP slider itself: widened to fit the profile's TDP.
   slider_min: number;
