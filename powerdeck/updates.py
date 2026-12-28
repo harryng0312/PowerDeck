@@ -35,7 +35,7 @@ import decky_plugin
 from ._env import clean_env
 
 
-GITHUB_API = "https://api.github.com/repos/fewtarius/PowerDeck/releases/latest"
+GITHUB_API = "https://api.github.com/repos/harryng0312/PowerDeck/releases/latest"
 STAGING_DIR = "/tmp/powerdeck_staged_update"
 LAST_CHECK_FILE = os.path.join(os.environ.get("DECKY_PLUGIN_RUNTIME_DIR", "/tmp"), "last_update_check")
 
@@ -255,6 +255,12 @@ def install_staged_update() -> dict:
                 # Continue anyway - critical files like VERSION/plugin.json
                 # should have been copied. Report non-fatal copy errors.
                 decky_plugin.logger.warning(f"Non-fatal copy errors during update: {copy_errors}")
+
+        # zipfile drops permission bits, so the overlay above leaves the
+        # bundled ryzenadj unexecutable and TDP control would disappear.
+        ryzenadj = os.path.join(plugin_dir, "RyzenAdj", "build", "ryzenadj")
+        if os.path.isfile(ryzenadj):
+            os.chmod(ryzenadj, 0o755)
 
         # Restart plugin_loader with a clean environment to avoid OpenSSL conflicts
         # The Decky/Python runtime may set LD_LIBRARY_PATH to a PyInstaller temp

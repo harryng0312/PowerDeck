@@ -314,6 +314,9 @@ test -f dist/index.js
 
 # Full build (including RyzenAdj)
 ./build.sh
+
+# Installable zip (out/PowerDeck_ppt.zip); needs Docker
+./package.sh
 ```
 
 ---

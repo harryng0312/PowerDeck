@@ -35,8 +35,8 @@ jobs:
             exit 1
           fi
           VERSION=$(tr -d '\n\r' < VERSION)
-          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-            echo "::error::VERSION '$VERSION' is not in X.Y.Z form"
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+_ppt$'; then
+            echo "::error::VERSION '$VERSION' is not in X.Y.Z_ppt form"
             exit 1
           fi
           case "$GITHUB_REF" in
@@ -137,10 +137,8 @@ jobs:
       #   │   ├── powerdeck/    (the backend)
       #   │   ├── src/
       #   │   ├── dist/
+      #   │   ├── RyzenAdj/build/ryzenadj  (the SMU binary)
       #   │   └── ... (everything else)
-      #   └── RyzenAdj/         (the SMU binary, installed to /opt/ryzenadj/bin)
-      #       └── build/
-      #           └── ryzenadj
       - name: Build PowerDeck plugin package
         run: |
           mkdir -p out
@@ -181,15 +179,16 @@ jobs:
           [ -f dist/index.js ]     && cp dist/index.js     out/PowerDeck/dist/index.js
           [ -f dist/index.js.map ] && cp dist/index.js.map out/PowerDeck/dist/index.js.map
 
-          # Add the RyzenAdj binary at the expected path. The plugin
-          # calls it via /opt/ryzenadj/bin/ryzenadj (set during init);
-          # shipping it at RyzenAdj/build/ryzenadj inside the zip
-          # keeps the install script's path-detection logic stable.
+          # Add the RyzenAdj binary inside the plugin folder, where the
+          # backend looks for it first. Decky's "install from ZIP" unpacks
+          # the archive into the plugins folder as is, so anything outside
+          # PowerDeck/ is never found.
           if [ -f "RyzenAdj/build/ryzenadj" ]; then
-            mkdir -p out/RyzenAdj/build
-            cp RyzenAdj/build/ryzenadj out/RyzenAdj/build/
+            mkdir -p out/PowerDeck/RyzenAdj/build
+            cp RyzenAdj/build/ryzenadj out/PowerDeck/RyzenAdj/build/
           else
-            echo "Warning: RyzenAdj binary not found, package will not include TDP control"
+            echo "ABORT: RyzenAdj binary missing - the package would have no TDP control"
+            exit 1
           fi
 
           # Sanity check: the package must contain the powerdeck/ directory
@@ -204,27 +203,19 @@ jobs:
           # Show what got packaged
           echo "=== PowerDeck/ contents ==="
           ( cd out/PowerDeck && find . -type f | sort )
-          echo "=== RyzenAdj/ contents ==="
-          ( cd out/RyzenAdj && find . -type f | sort ) 2>/dev/null || echo "(no RyzenAdj)"
 
-          # Build the zip. The PowerDeck/ directory is the prefix so
-          # the install script's
-          #   rsync -av "${temp_dir}/PowerDeck/" "$PLUGIN_DIR"
-          # hits the right files. RyzenAdj/ sits at the top of the zip
-          # so it can be installed to /opt/ryzenadj/bin separately.
-          ( cd out && zip -r PowerDeck.zip PowerDeck )
-          if [ -f "RyzenAdj/build/ryzenadj" ]; then
-            ( cd out && zip -r PowerDeck.zip RyzenAdj )
-          fi
+          # The folder inside stays PowerDeck/ so it replaces an existing
+          # install and keeps its settings; only the file name is suffixed.
+          ( cd out && zip -r PowerDeck_ppt.zip PowerDeck )
 
           echo "=== Zip contents ==="
-          unzip -l out/PowerDeck.zip
+          unzip -l out/PowerDeck_ppt.zip
 
       - name: Publish PowerDeck Artifact
         uses: actions/upload-artifact@v4
         with:
           name: PowerDeck
-          path: out/PowerDeck.zip
+          path: out/PowerDeck_ppt.zip
 
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -254,7 +245,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            /tmp/artifacts/PowerDeck/PowerDeck.zip
+            /tmp/artifacts/PowerDeck/PowerDeck_ppt.zip
+            migrate.sh
           tag_name: ${{ github.ref_name }}
           name: "PowerDeck v${{ steps.get_version.outputs.version }}"
           body: |
@@ -270,9 +262,11 @@ jobs:
             - Per-game profile support
 
             ## Installation
-            1. Download `PowerDeck.zip` below
-            2. Extract to your Decky plugins directory
-            3. Restart Decky Loader
+            1. Download `PowerDeck_ppt.zip` below
+            2. Decky settings: enable Developer Mode
+            3. Developer: Install Plugin from ZIP File
+
+            Coming from the original PowerDeck: see MIGRATE.md (uses `migrate.sh` below).
 
             ## Compatible Devices
             - AYANEO handheld devices
