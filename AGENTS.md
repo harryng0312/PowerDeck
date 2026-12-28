@@ -498,7 +498,7 @@ Profile structure (via `PowerProfileData` dataclass):
 
 **Device power cap:** `tdp.DEVICE_POWER_CAPS` lists machines by DMI whose maker rates them below the chip (GPD Win 5: STAPM 80 W, fast/slow PPT 85 W). `set_tdp_native()` / `set_tdp_sysfs()` clamp every write, `capabilities.detect()` lowers the slider limits, and saved or BIOS values above it are applied at the cap.
 
-**TDP across power sources:** `tdp=None` is resolved by `_effective_tdp()`: the other source's set value (battery = 2/3, AC = 3/2), else the BIOS STAPM (`firmware_limits`, captured once per boot before the first write). Derived values are never saved. Derived values are clamped to `caps.tdp_min`..`caps.tdp_max`; detection keeps `tdp_min` at 4 W, below AMD's published cTDP floor, on both power sources. On AC with neither set, the captured BIOS limits are written back verbatim.
+**TDP across power sources:** `tdp=None` is resolved by `_effective_tdp()`: the other source's set value (battery = 2/3, AC = 3/2), else the BIOS STAPM (`firmware_limits`, captured once per boot before the first write). Derived values are never saved, but moving a fPPT/sPPT slider saves the current watts as the profile's `tdp`, so it stops following (toggling Custom PPT alone does not). Derived values are clamped to `caps.tdp_min`..`caps.tdp_max`; detection keeps `tdp_min` at 4 W, below AMD's published cTDP floor, on both power sources. On AC with neither set, the captured BIOS limits are written back verbatim.
 
 ### Sysfs Paths (Key Interfaces)
 

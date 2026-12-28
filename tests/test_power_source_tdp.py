@@ -104,6 +104,32 @@ class DerivedTdpTests(unittest.TestCase):
         self.assertIsNone(p.current_profile.tdp)
         self.assertEqual(calls, [(60, 70, 65, 70)])
 
+    def test_moving_a_ppt_slider_stops_the_computed_default(self):
+        p = _setup("battery", sibling=45)
+        calls, patch = _writes()
+        with patch, _smu(30.0, 39.0, 33.0):
+            _run(p.apply_settings({"pptCustom": True}))
+            _run(p.apply_settings({"slowPptOffset": 6, "fastPptOffset": 9}))
+        self.assertEqual(p.current_profile.tdp, 30)
+        self.assertEqual(p.profile_store.load("00000000_battery").tdp, 30)
+        p.profile_store.save("00000000_ac", PowerProfile(tdp=70))
+        self.assertEqual(_apply(p), [(30, 39, 36, 39)])
+
+    def test_moving_a_ppt_slider_on_bios_managed_ac_keeps_the_bios_tdp(self):
+        p = _setup("ac", pptCustom=True, fastPptOffset=10, slowPptOffset=5)
+        _, patch = _writes()
+        with patch:
+            _run(p.apply_settings({"fastPptOffset": 12}))
+        self.assertEqual(p.current_profile.tdp, 45)
+
+    def test_a_rejected_ppt_move_leaves_the_profile_derived(self):
+        p = _setup("battery", sibling=45, pptCustom=True,
+                   fastPptOffset=9, slowPptOffset=3)
+        _, patch = _writes(ok=False)
+        with patch:
+            self.assertFalse(_run(p.apply_settings({"fastPptOffset": 6})))
+        self.assertIsNone(p.current_profile.tdp)
+
 
 class BiosCaptureTests(unittest.TestCase):
     def _capture(self, p, boot):

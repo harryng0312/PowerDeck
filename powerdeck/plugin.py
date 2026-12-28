@@ -952,6 +952,12 @@ class Plugin:
             setattr(profile, key, value)
         if changes.get("pptCustom"):
             self._seed_ppt(profile)
+        # Moving a PPT slider is the user's own choice. Keep the TDP it was
+        # chosen against, so a change on the other power source cannot
+        # recompute these values.
+        moved = "fastPptOffset" in changes or "slowPptOffset" in changes
+        if moved and profile.tdp is None:
+            profile.tdp = self._effective_tdp(profile)[0]
         if self._apply_power(profile):
             self._arm_tdp_watchdog()
             return True
