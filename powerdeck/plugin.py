@@ -82,6 +82,7 @@ class Plugin:
         # Firmware/hardware limit drift detection. See _verify_tdp_limit().
         self._tdp_ticks_since_check = 0
         self._tdp_last_assert: Optional[int] = None
+        self._tdp_last_ppt_only = False
         self._tdp_disagree_count = 0
         self._tdp_give_up_logged = False
         # GPU mode and governor/EPP drift. Same stand-down rule as TDP so
@@ -359,10 +360,16 @@ class Plugin:
         limits without any AC-state change the game monitor would notice.
         Anything else that writes the SMU directly has the same effect.
 
-        Rather than enumerate triggers, compare the live STAPM limit against
-        the profile and re-assert when they disagree. Profiles with no TDP
-        set are left alone: there the firmware is meant to own the limits.
+        Rather than enumerate triggers, compare the live STAPM, fast and slow
+        limits against what the profile writes and re-assert when any differ.
+        STAPM alone is not enough: a TDP equal to the BIOS STAPM looks intact
+        while the firmware's fast and slow are back. Profiles the firmware
+        owns are left alone.
         """
+        if resume:
+            # Waking is a fresh event: losing to someone before the sleep
+            # says nothing about what holds the SMU now.
+            self._arm_tdp_watchdog()
         with self._profile_lock:
             profile = self.current_profile
             watts, source = self._effective_tdp(profile)
@@ -372,24 +379,15 @@ class Plugin:
         if not caps or not caps.power_control.native_tdp_available:
             return
 
-        ppt_drift = False
-        if profile.pptCustom and self._ppt_available():
-            info = tdp_mod.get_smu_info() or {}
-            stapm = info.get("STAPM LIMIT")
-            live = int(round(stapm)) if stapm else None
-            _, fast, slow = self._ppt_limits(profile, watts)
-            ppt_drift = any(
-                name in info and abs(info[name] - expected) > self.TDP_TOLERANCE_W
-                for name, expected in (("PPT LIMIT FAST", fast), ("PPT LIMIT SLOW", slow))
-            )
-        else:
-            live = tdp_mod.get_tdp_native()
+        live = tdp_mod.get_tdp_native()
         if live is None:
             # Unreadable (Secure Boot, no /dev/mem, ryzenadj missing). Not
             # an error to report every tick, so stay quiet.
             return
 
-        if abs(live - watts) <= self.TDP_TOLERANCE_W and not ppt_drift:
+        stapm_ok = abs(live - watts) <= self.TDP_TOLERANCE_W
+        ppt_drift = stapm_ok and self._ppt_drifted(profile, watts)
+        if stapm_ok and not ppt_drift:
             self._tdp_disagree_count = 0
             self._tdp_give_up_logged = False
             return
@@ -397,7 +395,7 @@ class Plugin:
         # The limit moved. If we already asserted this exact value and the
         # firmware immediately moved it again, something else owns the SMU;
         # stop writing so the log and the SMU mailbox are not flooded.
-        if self._tdp_last_assert == watts:
+        if self._tdp_last_assert == watts and self._tdp_last_ppt_only == ppt_drift:
             self._tdp_disagree_count += 1
             if self._tdp_disagree_count >= self.DRIFT_MAX_FAILED_ASSERTS:
                 if not self._tdp_give_up_logged:
@@ -411,6 +409,7 @@ class Plugin:
                 return
         else:
             self._tdp_last_assert = watts
+            self._tdp_last_ppt_only = ppt_drift
             self._tdp_disagree_count = 0
             self._tdp_give_up_logged = False
 
@@ -886,7 +885,7 @@ class Plugin:
     def _ppt_limits(self, profile: PowerProfile, watts: int):
         """(stapm, fast, slow) that applying `profile` at `watts` writes."""
         caps = self.capabilities
-        custom = profile.pptCustom
+        custom = profile.pptCustom and self._ppt_available()
         return tdp_mod.custom_limits(
             watts,
             fast_offset=profile.fastPptOffset if custom else None,
@@ -930,6 +929,15 @@ class Plugin:
         for key, value in previous.items():
             setattr(profile, key, value)
         return False
+
+    def _ppt_drifted(self, profile: PowerProfile, watts: int) -> bool:
+        """True when live fast/slow differ from what the profile writes."""
+        info = tdp_mod.get_smu_info() or {}
+        _, fast, slow = self._ppt_limits(profile, watts)
+        return any(
+            name in info and abs(info[name] - expected) > self.TDP_TOLERANCE_W
+            for name, expected in (("PPT LIMIT FAST", fast), ("PPT LIMIT SLOW", slow))
+        )
 
     # ── global TDP slider range ─────────────────────────────────────
 

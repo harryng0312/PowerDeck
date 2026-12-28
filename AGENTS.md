@@ -491,6 +491,8 @@ Profile structure (via `PowerProfileData` dataclass):
 
 **Custom PPT and TDP range:** `pptCustom`, `fastPptOffset` and `slowPptOffset` are profile fields. Offsets are watts above `tdp`, capped at the part's measured `tdp_fast_limit_max` / `tdp_slow_limit_max`; `apply_settings` applies the three together via `_apply_ppt()`. The TDP slider's Min/Max range is global (`tdp_range_*` in `settings.json`, callable `set_tdp_range`) and widens to fit a profile whose TDP falls outside it.
 
+**Drift watchdog:** `_verify_tdp_limit()` compares STAPM, fast and slow against what the profile writes, and re-arms itself on resume. Attempts for a fast/slow-only mismatch are counted apart from STAPM ones, so a chip that clamps them cannot stop STAPM enforcement.
+
 **TDP across power sources:** `tdp=None` is resolved by `_effective_tdp()`: the other source's set value (battery = 2/3, AC = 3/2), else the BIOS STAPM (`firmware_limits`, captured once per boot before the first write). Derived values are never saved. Battery TDP may go down to `BATTERY_TDP_FLOOR_W` (15 W). On AC with neither set, the captured BIOS limits are written back verbatim.
 
 ### Sysfs Paths (Key Interfaces)

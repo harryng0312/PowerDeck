@@ -404,7 +404,12 @@ class TdpDriftWatchdogTests(unittest.TestCase):
         return p
 
     def _with_live(self, live):
-        return mock.patch.object(tdp_mod, "get_tdp_native", return_value=live)
+        # STAPM only: keep fast/slow unreadable so no real ryzenadj is asked.
+        return mock.patch.multiple(
+            tdp_mod,
+            get_tdp_native=mock.Mock(return_value=live),
+            get_smu_info=mock.Mock(return_value=None),
+        )
 
     def test_reasserts_when_firmware_moved_the_limit(self):
         p = self._plugin(watts=65, live=None)

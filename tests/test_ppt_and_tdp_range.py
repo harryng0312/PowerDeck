@@ -154,12 +154,43 @@ class PptWatchdogTests(unittest.TestCase):
             p._verify_tdp_limit()
         self.assertEqual(calls, [])
 
-    def test_ignores_fast_and_slow_when_switch_is_off(self):
-        p = _plugin(pptCustom=False)
+    def test_checks_fast_and_slow_with_the_switch_off(self):
+        # TDP set to the BIOS STAPM: after sleep only fast and slow give away
+        # that the firmware put its own limits back.
+        p = _plugin(tdp=45)
         calls, patch = _writes()
-        with patch, _smu(45.0, 81.0, 70.0):
+        with patch, _smu(45.0, 55.0, 50.0):
             p._verify_tdp_limit()
-        self.assertEqual(calls, [])
+        self.assertEqual(calls, [(45, 70, 49, 70)])
+
+    def test_checks_all_three_on_a_chip_without_measured_ceilings(self):
+        p = _plugin(tdp=45, measured=False)
+        calls, patch = _writes()
+        with patch, _smu(45.0, 55.0, 50.0):
+            p._verify_tdp_limit()
+        self.assertEqual(calls, [(45, 45, 45, 45)])
+
+    def test_resume_re_arms_a_watchdog_that_gave_up(self):
+        p = _plugin(tdp=90)
+        p._tdp_last_assert, p._tdp_disagree_count = 90, p.DRIFT_MAX_FAILED_ASSERTS
+        calls, patch = _writes()
+        with patch, _smu(45.0, 55.0, 50.0):
+            p._verify_tdp_limit()
+            self.assertEqual(calls, [], "stays stood down on an ordinary tick")
+            p._verify_tdp_limit(resume=True)
+        self.assertEqual(calls, [(90, 115, 99, 115)])
+
+    def test_clamped_ppt_does_not_stop_stapm_enforcement(self):
+        p = _plugin(tdp=45)
+        calls, patch = _writes()
+        with patch, _smu(45.0, 55.0, 50.0):       # fast/slow never accepted
+            for _ in range(20):
+                p._verify_tdp_limit()
+        self.assertEqual(len(calls), p.DRIFT_MAX_FAILED_ASSERTS, "no endless loop")
+        calls.clear()
+        with patch, _smu(28.0, 55.0, 50.0):       # STAPM moves later
+            p._verify_tdp_limit()
+        self.assertEqual(len(calls), 1)
 
 
 class TdpRangeTests(unittest.TestCase):
