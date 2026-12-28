@@ -824,7 +824,9 @@ class Plugin:
                     else (BATTERY_TDP_DEN, BATTERY_TDP_NUM))
 
         def scaled(watts) -> int:
-            return max(caps.tdp_min, min(caps.tdp_max, round(watts * num / den)))
+            # Rounded half up; round() would send halves to the even number.
+            value = (int(watts) * num * 2 + den) // (den * 2)
+            return max(caps.tdp_min, min(caps.tdp_max, value))
 
         game_id = self.current_profile_id.rsplit("_", 1)[0]
         sibling = self.profile_store.load(make_profile_id(game_id, on_battery))

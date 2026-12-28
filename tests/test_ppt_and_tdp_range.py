@@ -79,7 +79,15 @@ class CustomLimitsTests(unittest.TestCase):
         self.assertEqual(self._limits(60, -10, -10), (60, 60, 60))
 
     def test_missing_offsets_use_the_default_formula(self):
-        self.assertEqual(self._limits(45, None, None), (45, 58, 49))
+        self.assertEqual(self._limits(45, None, None), (45, 58, 50))
+
+
+class SlowPptRoundingTests(unittest.TestCase):
+    def test_default_sppt_rounds_half_up(self):
+        # watts: 1.1 x watts -> expected sPPT
+        cases = {5: 6, 15: 17, 35: 39, 44: 48, 45: 50, 46: 51, 55: 61, 75: 83}
+        got = {w: tdp_mod.tiered_limits(w, **CEIL)[2] for w in cases}
+        self.assertEqual(got, cases)
 
 
 class PptHeadroomTests(unittest.TestCase):
@@ -91,7 +99,7 @@ class PptHeadroomTests(unittest.TestCase):
 
     def test_default_formula_stops_at_30_percent(self):
         self.assertEqual(tdp_mod.tiered_limits(30, **CEIL), (30, 39, 33))
-        self.assertEqual(tdp_mod.tiered_limits(15, **CEIL), (15, 19, 16))
+        self.assertEqual(tdp_mod.tiered_limits(15, **CEIL), (15, 19, 17))
 
     def test_chip_ceiling_still_wins_when_lower(self):
         limits = tdp_mod.custom_limits(110, fast_offset=80, slow_offset=80, **CEIL)
@@ -109,7 +117,7 @@ class ApplyPptTests(unittest.TestCase):
         calls, patch = _writes()
         with patch:
             p._apply_field("tdp", 45)
-        self.assertEqual(calls, [(45, 58, 49, 58)])
+        self.assertEqual(calls, [(45, 58, 50, 58)])
 
     def test_switch_on_writes_offsets(self):
         p = _plugin(pptCustom=True, fastPptOffset=10, slowPptOffset=5)
@@ -182,7 +190,7 @@ class PptWatchdogTests(unittest.TestCase):
         calls, patch = _writes()
         with patch, _smu(45.0, 55.0, 50.0):
             p._verify_tdp_limit()
-        self.assertEqual(calls, [(45, 58, 49, 58)])
+        self.assertEqual(calls, [(45, 58, 50, 58)])
 
     def test_checks_all_three_on_a_chip_without_measured_ceilings(self):
         p = _plugin(tdp=45, measured=False)

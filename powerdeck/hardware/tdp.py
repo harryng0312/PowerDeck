@@ -117,7 +117,7 @@ def tiered_limits(
     the sustained figure.
 
       fast = min(stapm + burst_delta, ppt_ceiling(stapm, fast_max))
-      slow = min(stapm * 1.1,           slow_max)
+      slow = min(stapm * 1.1,           slow_max), halves rounded up
 
     Without measured ceilings for the part, all three collapse to the
     sustained value - guessing headroom would mean writing watts the
@@ -136,7 +136,9 @@ def tiered_limits(
     delta = burst_delta if burst_delta and burst_delta > 0 else 25
     fast = max(min(stapm + delta, ppt_ceiling(stapm, fast_max)), stapm)
 
-    slow = int(stapm * 1.1)
+    # 1.1 x STAPM rounded half up, in integers: int() would drop the fraction
+    # and round() sends halves to the even number.
+    slow = (stapm * 11 + 5) // 10
     if slow_max:
         slow = min(slow, slow_max)
 

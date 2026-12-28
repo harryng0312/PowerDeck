@@ -46,6 +46,12 @@ class DerivedTdpTests(unittest.TestCase):
     def test_ac_is_three_halves_of_the_battery_setting(self):
         self.assertEqual(_apply(_setup("ac", sibling=40)), [(60, 78, 66, 78)])
 
+    def test_derived_value_rounds_half_up(self):
+        # 3/2 x 27 = 40.5 and 3/2 x 25 = 37.5
+        for battery, ac in ((27, 41), (25, 38), (31, 47)):
+            p = _setup("ac", sibling=battery)
+            self.assertEqual(p._effective_tdp(p.current_profile)[0], ac)
+
     def test_own_setting_is_never_replaced(self):
         calls = _apply(_setup("battery", tdp=50, sibling=90))
         self.assertEqual(calls[0][0], 50)

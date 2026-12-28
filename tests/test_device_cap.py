@@ -108,7 +108,7 @@ class SavedValueTests(unittest.TestCase):
         calls, patch = _writes()
         with _on_win5(), patch:
             p._apply_power(p.current_profile)
-        self.assertEqual(calls, [(75, 85, 82, 85)])
+        self.assertEqual(calls, [(75, 85, 83, 85)])
 
 
 class FirmwareOwnedTests(unittest.TestCase):
