@@ -28,6 +28,11 @@ class PowerProfile:
     # default stands. A profile only starts writing watts once the user
     # moves the slider, so a fresh install never silently caps the chip.
     tdp: Optional[int] = None
+    # Custom fPPT/sPPT. Stored as watts above `tdp` so both limits follow the
+    # TDP slider. Off, or a missing offset, means the default burst formula.
+    pptCustom: bool = False
+    fastPptOffset: Optional[int] = None
+    slowPptOffset: Optional[int] = None
     cpuBoost: bool = True
     cpuCores: int = 8
     governor: str = "schedutil"
@@ -177,6 +182,14 @@ class PersistentSettings:
         "battery_charge_limit": 100,
         "rog_ally_mcu_powersave": None,
         "rog_ally_fan_mode": None,
+        # User-chosen bounds for the TDP slider, shared by every profile.
+        # None means the chip's own limit.
+        "tdp_range_enabled": False,
+        "tdp_range_min": None,
+        "tdp_range_max": None,
+        # SMU limits as the BIOS left them this boot, before PowerDeck wrote
+        # anything: {"boot_id", "stapm", "fast", "slow", "apu_slow"}.
+        "firmware_limits": None,
     }
 
     def __init__(self, settings_dir: str):

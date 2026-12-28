@@ -44,6 +44,9 @@ PowerDeck running on the AYANEO Flip:
 
 ### CPU and Thermal Control
 - Thermal Design Power (TDP) adjustment within safe hardware limits
+- Optional per-profile sPPT / fPPT sliders that follow the TDP slider, on processors with measured burst ceilings
+- Optional TDP slider Min/Max range, saved for all profiles
+- A power source without its own TDP follows the other one (battery = 2/3 of plugged-in), or the BIOS limit when neither is set
 - ACPI `platform_profile` auto-detected when available (Nimo Axis, ROG Ally with amd_pmf, upcoming JELOS); PowerDeck shows a profile picker for the firmware's own power modes alongside the watts slider
 - Native TDP via `ryzenadj` preferred when Secure Boot is off and `/dev/mem` is usable, since it sets an exact watt value where a platform profile offers only three firmware modes
 - Watts-to-profile band mapping (`power-saver` / `balanced` / `performance`) so existing watt-level profiles still apply cleanly on ACPI devices

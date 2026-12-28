@@ -12,6 +12,8 @@ export const applySettings = callable<[partial: any], boolean>("apply_settings")
 
 export const setPerGameProfilesEnabled = callable<[enabled: boolean], boolean>("set_per_game_profiles_enabled");
 
+export const setTdpRange = callable<[enabled: boolean, minWatts: number, maxWatts: number], boolean>("set_tdp_range");
+
 export const setControllerMode = callable<[mode: string], boolean>("set_controller_mode");
 
 export const updatePlugin = callable<[], boolean>("update_plugin");

@@ -1,0 +1,138 @@
+"""Tests for deriving TDP across the AC and battery profiles.
+
+Battery defaults to 2/3 of the plugged-in TDP and the other way round, only
+for the side the user has not set. With neither set, the BIOS limits are the
+base. No test touches real hardware.
+"""
+from __future__ import annotations
+
+import os
+import shutil
+import unittest
+from unittest import mock
+
+import tests.conftest  # noqa: F401
+
+from powerdeck.hardware import tdp as tdp_mod
+from powerdeck.state import PowerProfile
+from tests.test_ppt_and_tdp_range import CEIL, _plugin, _run, _smu, _writes
+
+BIOS = {"boot_id": "b1", "stapm": 45, "fast": 55, "slow": 50, "apu_slow": 55}
+
+
+def _setup(source="ac", tdp=None, sibling=None, bios=BIOS, **profile):
+    """A plugin on `source`, with the other side's profile saved to disk."""
+    p = _plugin(tdp=tdp, **profile)
+    shutil.rmtree(p.profile_store.profile_dir, ignore_errors=True)
+    other = "battery" if source == "ac" else "ac"
+    p.current_profile_id = f"00000000_{source}"
+    if sibling is not None:
+        p.profile_store.save(f"00000000_{other}", PowerProfile(tdp=sibling))
+    p.persistent.set("firmware_limits", dict(bios) if bios else None)
+    return p
+
+
+def _apply(p):
+    calls, patch = _writes()
+    with patch:
+        p._apply_power(p.current_profile)
+    return calls
+
+
+class DerivedTdpTests(unittest.TestCase):
+    def test_battery_is_two_thirds_of_the_ac_setting(self):
+        self.assertEqual(_apply(_setup("battery", sibling=90)), [(60, 85, 66, 85)])
+
+    def test_ac_is_three_halves_of_the_battery_setting(self):
+        self.assertEqual(_apply(_setup("ac", sibling=40)), [(60, 85, 66, 85)])
+
+    def test_own_setting_is_never_replaced(self):
+        calls = _apply(_setup("battery", tdp=50, sibling=90))
+        self.assertEqual(calls[0][0], 50)
+
+    def test_battery_may_go_below_the_chip_minimum(self):
+        calls = _apply(_setup("battery", sibling=45))
+        self.assertEqual(calls, [(30, 55, 33, 55)])
+
+    def test_derived_ac_stays_at_the_chip_minimum_or_above(self):
+        self.assertEqual(_apply(_setup("ac", sibling=20))[0][0], 45)
+
+    def test_battery_derives_from_bios_when_neither_is_set(self):
+        self.assertEqual(_apply(_setup("battery"))[0][0], 30)
+
+    def test_replugging_restores_the_exact_bios_limits(self):
+        self.assertEqual(_apply(_setup("ac")), [(45, 55, 50, 55)])
+
+    def test_nothing_written_without_a_setting_or_bios_reading(self):
+        self.assertEqual(_apply(_setup("battery", bios=None)), [])
+
+    def test_not_derived_without_ryzenadj(self):
+        p = _setup("battery", sibling=90)
+        p.capabilities.power_control.native_tdp_available = False
+        self.assertEqual(p._effective_tdp(p.current_profile), (None, "firmware"))
+
+    def test_switching_to_battery_applies_the_derived_value(self):
+        p = _setup("ac", tdp=90)
+        calls, patch = _writes()
+        with patch:
+            p.switch_active_profile("00000000_battery")
+        self.assertEqual(calls[-1][0], 60)
+        self.assertIsNone(p.current_profile.tdp, "derived value must not be saved")
+
+    def test_watchdog_enforces_the_derived_value(self):
+        p = _setup("battery", sibling=90)
+        calls, patch = _writes()
+        with patch, mock.patch.object(tdp_mod, "get_tdp_native", return_value=45):
+            p._verify_tdp_limit()
+        self.assertEqual(calls[0][0], 60)
+
+    def test_watchdog_leaves_bios_managed_ac_alone(self):
+        p = _setup("ac")
+        calls, patch = _writes()
+        with patch, mock.patch.object(tdp_mod, "get_tdp_native", return_value=30):
+            p._verify_tdp_limit()
+        self.assertEqual(calls, [])
+
+    def test_custom_ppt_on_a_derived_profile_keeps_it_derived(self):
+        p = _setup("battery", sibling=90)
+        calls, patch = _writes()
+        with patch, _smu(60.0, 70.0, 65.0):
+            self.assertTrue(_run(p.apply_settings({"pptCustom": True})))
+        self.assertIsNone(p.current_profile.tdp)
+        self.assertEqual(calls, [(60, 70, 65, 70)])
+
+
+class BiosCaptureTests(unittest.TestCase):
+    def _capture(self, p, boot):
+        live = _smu(45.0, 55.0, 50.0)
+        with live, mock.patch.object(p, "_boot_id", return_value=boot):
+            p._capture_firmware_limits()
+        return p.persistent.get("firmware_limits")
+
+    def test_captured_once_per_boot(self):
+        p = _setup(bios=dict(BIOS, boot_id="b1", stapm=80))
+        self.assertEqual(self._capture(p, "b1")["stapm"], 80)
+        self.assertEqual(self._capture(p, "b2")["stapm"], 45)
+
+
+class DerivedStateTests(unittest.TestCase):
+    def _caps(self, p):
+        return _run(p.get_state())["capabilities"]
+
+    def test_state_reports_value_and_origin(self):
+        self.assertEqual(self._caps(_setup("battery", sibling=90))["tdp"],
+                         {"watts": 60, "source": "derived"})
+        self.assertEqual(self._caps(_setup("ac"))["tdp"],
+                         {"watts": 45, "source": "firmware"})
+
+    def test_battery_slider_reaches_15w_and_ac_does_not(self):
+        self.assertEqual(self._caps(_setup("battery"))["tdp_range"]["slider_min"], 15)
+        self.assertEqual(self._caps(_setup("ac"))["tdp_range"]["slider_min"], 45)
+
+    def test_state_shows_bios_ppt_while_firmware_managed(self):
+        ppt = self._caps(_setup("ac"))["ppt"]
+        self.assertEqual((ppt["fast"], ppt["slow"]), (55, 50))
+
+
+if __name__ == "__main__":
+    unittest.main()

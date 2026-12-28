@@ -84,7 +84,7 @@ def tiered_limits(
     the sustained figure.
 
       fast = min(stapm + burst_delta, fast_max)
-      slow = min(stapm * 1.25,          slow_max)
+      slow = min(stapm * 1.1,           slow_max)
 
     Without measured ceilings for the part, all three collapse to the
     sustained value - guessing headroom would mean writing watts the
@@ -106,11 +106,39 @@ def tiered_limits(
         fast = min(fast, fast_max)
     fast = max(fast, stapm)
 
-    slow = int(stapm * 1.25)
+    slow = int(stapm * 1.1)
     if slow_max:
         slow = min(slow, slow_max)
 
     return stapm, fast, slow
+
+
+def custom_limits(
+    watts: int,
+    *,
+    fast_offset: Optional[int],
+    slow_offset: Optional[int],
+    fast_max: Optional[int] = None,
+    slow_max: Optional[int] = None,
+    burst_delta: Optional[int] = None,
+) -> Tuple[int, int, int]:
+    """Return (stapm, fast, slow) for user-chosen offsets above ``watts``.
+
+    Each limit is capped at the part's measured ceiling and ``fast`` is never
+    below ``slow``. A ``None`` offset keeps the tiered_limits() value.
+    """
+    stapm, fast, slow = tiered_limits(
+        watts, fast_max=fast_max, slow_max=slow_max, burst_delta=burst_delta
+    )
+    if slow_offset is not None:
+        slow = stapm + max(0, int(slow_offset))
+        if slow_max:
+            slow = min(slow, slow_max)
+    if fast_offset is not None:
+        fast = stapm + max(0, int(fast_offset))
+        if fast_max:
+            fast = min(fast, fast_max)
+    return stapm, max(fast, slow), slow
 
 
 def set_tdp_native(
@@ -205,6 +233,8 @@ def set_tdp(
     fast_max: Optional[int] = None,
     slow_max: Optional[int] = None,
     burst_delta: Optional[int] = None,
+    fast_offset: Optional[int] = None,
+    slow_offset: Optional[int] = None,
 ) -> Tuple[bool, str]:
     """Single TDP set. Returns (ok, method).
 
@@ -214,8 +244,9 @@ def set_tdp(
     part's measured ceilings when the spec table has them.
     """
     if prefer_native:
-        stapm, fast, slow = tiered_limits(
-            watts, fast_max=fast_max, slow_max=slow_max, burst_delta=burst_delta
+        stapm, fast, slow = custom_limits(
+            watts, fast_offset=fast_offset, slow_offset=slow_offset,
+            fast_max=fast_max, slow_max=slow_max, burst_delta=burst_delta,
         )
         ok = set_tdp_native(
             watts,

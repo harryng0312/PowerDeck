@@ -1,5 +1,8 @@
 export interface PowerProfile {
   tdp: number | null;
+  pptCustom?: boolean;
+  fastPptOffset?: number | null;
+  slowPptOffset?: number | null;
   cpuBoost: boolean;
   cpuCores: number;
   governor: string;
@@ -59,6 +62,25 @@ export interface PStateModeCapabilities {
   epp_available: boolean;
   epp_preferences: string[];
   mode_switch_supported: boolean;
+}
+
+export interface TdpRange {
+  enabled: boolean;
+  min: number;
+  max: number;
+  // Lowest value the Min slider offers (the battery floor).
+  floor: number;
+  // Bounds for the TDP slider itself: widened to fit the profile's TDP.
+  slider_min: number;
+  slider_max: number;
+}
+
+export interface PptState {
+  available: boolean;
+  fast?: number;
+  slow?: number;
+  fast_max?: number;
+  slow_max?: number;
 }
 
 export interface TdpControlAvailability {
@@ -158,6 +180,10 @@ export interface BackendState {
       slow_max?: number | null;
       burst_delta?: number | null;
     };
+    // "derived": computed from the other power source; "firmware": BIOS limit.
+    tdp: { watts: number | null; source: "set" | "derived" | "firmware" };
+    tdp_range: TdpRange;
+    ppt: PptState;
     tdp_control: TdpControlAvailability;
     pstate: PStateModeCapabilities | null;
     battery_charge_limit: number | null;

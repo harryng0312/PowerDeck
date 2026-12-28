@@ -15,7 +15,7 @@ import subprocess
 import threading
 import time
 import traceback
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
 import decky_plugin
 
@@ -46,6 +46,15 @@ from .state import (
 
 def _settings_dir() -> str:
     return decky_plugin.DECKY_PLUGIN_SETTINGS_DIR
+
+
+PPT_FIELDS = ("pptCustom", "fastPptOffset", "slowPptOffset")
+
+# Lowest TDP offered on battery. AMD publishes a 45 W cTDP floor for the
+# larger parts, which would leave nothing to save when AC is set near it.
+BATTERY_TDP_FLOOR_W = 15
+# Battery TDP as a share of the plugged-in TDP, when only one side is set.
+BATTERY_TDP_NUM, BATTERY_TDP_DEN = 2, 3
 
 
 class Plugin:
@@ -139,6 +148,9 @@ class Plugin:
                     rog_ally.set_fan_mode(int(fan_id), int(mode))
                 except Exception:
                     continue
+
+        # Read the BIOS limits before anything below writes over them.
+        self._capture_firmware_limits()
 
         # Apply the loaded profile to hardware. Without this, the SMU
         # keeps whatever BIOS default (typically 15-28W) until the user
@@ -352,20 +364,32 @@ class Plugin:
         set are left alone: there the firmware is meant to own the limits.
         """
         with self._profile_lock:
-            watts = self.current_profile.tdp
-        if watts is None:
+            profile = self.current_profile
+            watts, source = self._effective_tdp(profile)
+        if watts is None or (source == "firmware" and not profile.pptCustom):
             return
         caps = self.capabilities
         if not caps or not caps.power_control.native_tdp_available:
             return
 
-        live = tdp_mod.get_tdp_native()
+        ppt_drift = False
+        if profile.pptCustom and self._ppt_available():
+            info = tdp_mod.get_smu_info() or {}
+            stapm = info.get("STAPM LIMIT")
+            live = int(round(stapm)) if stapm else None
+            _, fast, slow = self._ppt_limits(profile, watts)
+            ppt_drift = any(
+                name in info and abs(info[name] - expected) > self.TDP_TOLERANCE_W
+                for name, expected in (("PPT LIMIT FAST", fast), ("PPT LIMIT SLOW", slow))
+            )
+        else:
+            live = tdp_mod.get_tdp_native()
         if live is None:
             # Unreadable (Secure Boot, no /dev/mem, ryzenadj missing). Not
             # an error to report every tick, so stay quiet.
             return
 
-        if abs(live - watts) <= self.TDP_TOLERANCE_W:
+        if abs(live - watts) <= self.TDP_TOLERANCE_W and not ppt_drift:
             self._tdp_disagree_count = 0
             self._tdp_give_up_logged = False
             return
@@ -392,6 +416,7 @@ class Plugin:
 
         decky_plugin.logger.info(
             f"TDP drift: firmware reports {live}W, profile wants {watts}W"
+            f"{' (fPPT/sPPT differ)' if ppt_drift else ''}"
             f"{' (after resume)' if resume else ''}; re-applying"
         )
         if not self._apply_field("tdp", watts):
@@ -618,7 +643,7 @@ class Plugin:
                     f"overrides the firmware power limits it wrote"
                 )
         # TDP / native path
-        self._apply_field("tdp", profile.tdp)
+        self._apply_power(profile)
         # CPU
         self._apply_field("cpuBoost", profile.cpuBoost)
         self._apply_field("smt", profile.smt)
@@ -716,12 +741,16 @@ class Plugin:
             # fought those fields.
             return True
         if native:
+            profile = self.current_profile
+            custom = profile.pptCustom and self._ppt_available()
             return tdp_mod.set_tdp(
                 int(watts),
                 prefer_native=True,
                 fast_max=caps.tdp_fast_max,
                 slow_max=caps.tdp_slow_max,
                 burst_delta=caps.tdp_burst_delta,
+                fast_offset=profile.fastPptOffset if custom else None,
+                slow_offset=profile.slowPptOffset if custom else None,
             )[0]
         if caps.gpu_vendor == "intel":
             # Intel exposes RAPL on platform_profile-less devices.
@@ -745,6 +774,189 @@ class Plugin:
             cpu_mod.set_epp("performance", governor="performance")
         return True
 
+    # ── TDP across power sources ────────────────────────────────────
+
+    def _on_battery_profile(self) -> bool:
+        return self.current_profile_id.endswith("_battery")
+
+    def _tdp_floor(self) -> int:
+        floor = self.capabilities.tdp_min if self.capabilities else BATTERY_TDP_FLOOR_W
+        return min(floor, BATTERY_TDP_FLOOR_W) if self._on_battery_profile() else floor
+
+    def _effective_tdp(self, profile: PowerProfile) -> Tuple[Optional[int], str]:
+        """(watts, source) for the current power source.
+
+        "set": the user's own value. "derived": computed from the other power
+        source, or from the BIOS limit on battery. "firmware": the BIOS owns
+        the limit; watts is its STAPM, or None when it was never read. Derived
+        values are never stored, so they follow later changes.
+        """
+        if profile.tdp is not None:
+            return profile.tdp, "set"
+        caps = self.capabilities
+        if not caps or not caps.power_control.native_tdp_available:
+            return None, "firmware"
+
+        on_battery = self._on_battery_profile()
+        num, den = ((BATTERY_TDP_NUM, BATTERY_TDP_DEN) if on_battery
+                    else (BATTERY_TDP_DEN, BATTERY_TDP_NUM))
+
+        def scaled(watts) -> int:
+            return max(self._tdp_floor(), min(caps.tdp_max, round(watts * num / den)))
+
+        game_id = self.current_profile_id.rsplit("_", 1)[0]
+        sibling = self.profile_store.load(make_profile_id(game_id, on_battery))
+        if sibling is not None and sibling.tdp is not None:
+            return scaled(sibling.tdp), "derived"
+        base = self.persistent.get("firmware_limits")
+        if not base:
+            return None, "firmware"
+        if on_battery:
+            return scaled(base["stapm"]), "derived"
+        return base["stapm"], "firmware"
+
+    def _apply_power(self, profile: PowerProfile) -> bool:
+        """Write the power limits `profile` calls for on this power source."""
+        watts, source = self._effective_tdp(profile)
+        custom = profile.pptCustom and self._ppt_available()
+        if source == "firmware" and not custom:
+            return self._restore_firmware_limits()
+        return self._apply_field("tdp", watts)
+
+    def _restore_firmware_limits(self) -> bool:
+        """Put the BIOS limits back after another profile overrode them."""
+        base = self.persistent.get("firmware_limits")
+        caps = self.capabilities
+        if not base or not caps or not caps.power_control.native_tdp_available:
+            return True
+        return tdp_mod.set_tdp_native(
+            base["stapm"],
+            stapm_limit=base["stapm"] * 1000,
+            fast_limit=base["fast"] * 1000,
+            sustained_limit=base["slow"] * 1000,
+            apu_slow_limit=base["apu_slow"] * 1000,
+        )
+
+    def _boot_id(self) -> str:
+        try:
+            with open("/proc/sys/kernel/random/boot_id", "r") as f:
+                return f.read().strip()
+        except OSError:
+            return ""
+
+    def _capture_firmware_limits(self) -> None:
+        """Record the BIOS limits once per boot.
+
+        A plugin restart must not re-read them: by then the SMU holds whatever
+        PowerDeck wrote earlier in the same boot.
+        """
+        boot_id = self._boot_id()
+        saved = self.persistent.get("firmware_limits")
+        if saved and saved.get("boot_id") == boot_id:
+            return
+        live = tdp_mod.get_smu_info() or {}
+        stapm = live.get("STAPM LIMIT")
+        if not stapm:
+            self.persistent.set("firmware_limits", None)
+            return
+
+        def watts(name: str) -> int:
+            return int(round(live.get(name) or stapm))
+
+        self.persistent.set("firmware_limits", {
+            "boot_id": boot_id,
+            "stapm": int(round(stapm)),
+            "fast": watts("PPT LIMIT FAST"),
+            "slow": watts("PPT LIMIT SLOW"),
+            "apu_slow": watts("PPT LIMIT APU"),
+        })
+
+    # ── custom fPPT / sPPT ──────────────────────────────────────────
+
+    def _ppt_available(self) -> bool:
+        """Only parts with measured ceilings can be bounded safely."""
+        caps = self.capabilities
+        return bool(
+            caps
+            and caps.power_control.native_tdp_available
+            and caps.tdp_fast_max
+            and caps.tdp_slow_max
+        )
+
+    def _ppt_limits(self, profile: PowerProfile, watts: int):
+        """(stapm, fast, slow) that applying `profile` at `watts` writes."""
+        caps = self.capabilities
+        custom = profile.pptCustom
+        return tdp_mod.custom_limits(
+            watts,
+            fast_offset=profile.fastPptOffset if custom else None,
+            slow_offset=profile.slowPptOffset if custom else None,
+            fast_max=caps.tdp_fast_max,
+            slow_max=caps.tdp_slow_max,
+            burst_delta=caps.tdp_burst_delta,
+        )
+
+    def _seed_ppt(self, profile: PowerProfile) -> None:
+        """Start custom PPT from what the chip is running right now.
+
+        TDP stays unset when it can be derived, so enabling PPT does not stop
+        the profile following the other power source. Stored offsets win.
+        """
+        caps = self.capabilities
+        live = tdp_mod.get_smu_info() or {}
+        stapm = live.get("STAPM LIMIT")
+        watts, _ = self._effective_tdp(profile)
+        if watts is None:
+            watts = max(caps.tdp_min, min(caps.tdp_max, int(round(stapm or caps.default_tdp))))
+            profile.tdp = watts
+        base = int(round(stapm)) if stapm else watts
+        for attr, name in (("fastPptOffset", "PPT LIMIT FAST"),
+                           ("slowPptOffset", "PPT LIMIT SLOW")):
+            if getattr(profile, attr) is None and live.get(name):
+                setattr(profile, attr, max(0, int(round(live[name])) - base))
+
+    def _apply_ppt(self, profile: PowerProfile, changes: Dict[str, Any]) -> bool:
+        """Apply the PPT fields together, rolling back if the write fails."""
+        if not self._ppt_available():
+            return False
+        previous = {k: getattr(profile, k) for k in (*PPT_FIELDS, "tdp")}
+        for key, value in changes.items():
+            setattr(profile, key, value)
+        if changes.get("pptCustom"):
+            self._seed_ppt(profile)
+        if self._apply_power(profile):
+            self._arm_tdp_watchdog()
+            return True
+        for key, value in previous.items():
+            setattr(profile, key, value)
+        return False
+
+    # ── global TDP slider range ─────────────────────────────────────
+
+    def _tdp_range_state(self, caps: capabilities.Capabilities) -> Dict[str, Any]:
+        """Saved range, plus slider bounds widened to fit the current TDP."""
+        lowest = min(caps.tdp_min, BATTERY_TDP_FLOOR_W)
+
+        def clamp(value, fallback):
+            if value is None:
+                value = fallback
+            return max(lowest, min(caps.tdp_max, int(value)))
+
+        floor = self._tdp_floor()
+        enabled = bool(self.persistent.get("tdp_range_enabled", False))
+        low = clamp(self.persistent.get("tdp_range_min"), lowest)
+        high = max(low, clamp(self.persistent.get("tdp_range_max"), caps.tdp_max))
+        watts, _ = self._effective_tdp(self.current_profile)
+        current = clamp(watts, caps.default_tdp)
+        return {
+            "enabled": enabled,
+            "min": low,
+            "max": high,
+            "floor": lowest,
+            "slider_min": max(floor, min(low, current)) if enabled else floor,
+            "slider_max": max(high, current) if enabled else caps.tdp_max,
+        }
+
     def _apply_gpu_min(self, mhz: int) -> bool:
         return gpu_mod.set_freq_range(int(mhz), int(self.current_profile.gpuFreqMax))
 
@@ -765,6 +977,17 @@ class Plugin:
         """Snapshot bundle returned to the frontend on open."""
         caps = self.capabilities or capabilities.Capabilities()
         ac = ac_mod.get_ac_power_status()
+        tdp_watts, tdp_source = self._effective_tdp(self.current_profile)
+        ppt: Dict[str, Any] = {"available": self._ppt_available()}
+        if ppt["available"]:
+            watts = caps.default_tdp if tdp_watts is None else tdp_watts
+            base = self.persistent.get("firmware_limits")
+            if tdp_source == "firmware" and base and not self.current_profile.pptCustom:
+                ppt["fast"], ppt["slow"] = base["fast"], base["slow"]
+            else:
+                _, ppt["fast"], ppt["slow"] = self._ppt_limits(self.current_profile, watts)
+            ppt["fast_max"] = caps.tdp_fast_max
+            ppt["slow_max"] = caps.tdp_slow_max
         return {
             "plugin_version": updates.current_version(),
             "plugin_loader_restart_in_progress": False,
@@ -807,6 +1030,9 @@ class Plugin:
                     "slow_max": caps.tdp_slow_max,
                     "burst_delta": caps.tdp_burst_delta,
                 },
+                "tdp": {"watts": tdp_watts, "source": tdp_source},
+                "tdp_range": self._tdp_range_state(caps),
+                "ppt": ppt,
                 "tdp_control": self._tdp_control_availability(caps),
                 "pstate": self._pstate_caps(),
                 "battery_charge_limit": battery_mod.get_limit(),
@@ -863,8 +1089,13 @@ class Plugin:
         # avoids re-serializing per field). Charge-limit is device-level
         # (not a profile field) and is persisted separately.
         profile_fields = set(profile_data.to_dict().keys())
+        ppt_changes: Dict[str, Any] = {}
         for key, value in partial.items():
             if value is None:
+                continue
+            if key in PPT_FIELDS:
+                # Applied after the loop, so fast and slow are written together.
+                ppt_changes[key] = value
                 continue
             if key == "chargeLimit":
                 self.persistent.set("battery_charge_limit", int(value))
@@ -919,8 +1150,11 @@ class Plugin:
             # The ACPI platform profile rewrites the SMU power table for the
             # mode it selects. Restore the profile's own watt value so the
             # slider keeps describing the hardware after a profile change.
-            if key == "platformProfile" and profile_data.tdp is not None:
-                if not self._apply_field("tdp", profile_data.tdp):
+            if key == "platformProfile" and (
+                profile_data.tdp is not None
+                or self._effective_tdp(profile_data)[1] == "derived"
+            ):
+                if not self._apply_power(profile_data):
                     any_failure = True
                     decky_plugin.logger.warning(
                         "apply_settings: TDP re-apply after platform profile "
@@ -928,6 +1162,9 @@ class Plugin:
                     )
                 else:
                     self._arm_tdp_watchdog()
+        if ppt_changes and not self._apply_ppt(profile_data, ppt_changes):
+            any_failure = True
+            decky_plugin.logger.warning(f"apply_settings: PPT {ppt_changes} not applied")
         self.profile_store.save(profile_id, profile_data)
         if any_failure:
             decky_plugin.logger.warning("apply_settings: some fields were not applied")
@@ -951,6 +1188,17 @@ class Plugin:
             self._last_detected_game_id = self.persistent.get(
                 "last_game_id", GAME_DEFAULT_ID
             )
+        return True
+
+    async def set_tdp_range(self, enabled: bool, min_watts: int, max_watts: int) -> bool:
+        """Persist the TDP slider bounds. Never changes any profile's TDP."""
+        caps = self.capabilities or capabilities.Capabilities()
+        lowest = min(caps.tdp_min, BATTERY_TDP_FLOOR_W)
+        low = max(lowest, min(caps.tdp_max, int(min_watts)))
+        high = max(low, min(caps.tdp_max, int(max_watts)))
+        self.persistent.set("tdp_range_enabled", bool(enabled))
+        self.persistent.set("tdp_range_min", low)
+        self.persistent.set("tdp_range_max", high)
         return True
 
     async def set_controller_mode(self, mode: str) -> bool:

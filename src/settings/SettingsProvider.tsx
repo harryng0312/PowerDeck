@@ -19,6 +19,7 @@ import {
   setRogAllyMcuPowersave as setRogAllyMcuPowersaveApi,
   setRogAllyPlatformProfile as setRogAllyPlatformProfileApi,
   setPerGameProfilesEnabled as setPerGameEnabledApi,
+  setTdpRange as setTdpRangeApi,
 } from "../api";
 import { BackendState, PowerProfile } from "../types";
 
@@ -34,6 +35,7 @@ export interface SettingsContextValue {
 
   setPerGameEnabled: (enabled: boolean) => Promise<void>;
   setControllerMode: (mode: string) => Promise<void>;
+  setTdpRange: (enabled: boolean, min: number, max: number) => void;
 
   setRogAllyThermalPolicy: (policy: number) => Promise<boolean>;
   setRogAllyFanMode: (fanId: number, mode: number) => Promise<boolean>;
@@ -186,6 +188,35 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     [refresh]
   );
 
+  const rangeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Global setting, so it bypasses the per-profile applySettings path. The
+  // state is updated first so Min and Max never send each other stale values.
+  const setTdpRange = useCallback(
+    (enabled: boolean, min: number, max: number) => {
+      setState((prev) =>
+        prev && {
+          ...prev,
+          capabilities: {
+            ...prev.capabilities,
+            tdp_range: { ...prev.capabilities.tdp_range, enabled, min, max },
+          },
+        }
+      );
+      if (rangeTimer.current) clearTimeout(rangeTimer.current);
+      rangeTimer.current = setTimeout(async () => {
+        rangeTimer.current = null;
+        try {
+          await setTdpRangeApi(enabled, min, max);
+        } catch (e) {
+          setError(`Failed to apply: ${e}`);
+        }
+        await refresh();
+      }, DEBOUNCE_MS);
+    },
+    [refresh]
+  );
+
   const setRogAllyThermalPolicy = useCallback(
     async (policy: number) => applyImmediate({ thermalPolicy: policy }),
     [applyImmediate]
@@ -225,11 +256,9 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       if (!cur) return;
 
       let newAc = cur.ac_power;
-      if (cur.per_game_profiles_enabled) {
-        try {
-          newAc = await getAcPowerStatusApi();
-        } catch {}
-      }
+      try {
+        newAc = await getAcPowerStatusApi();
+      } catch {}
 
       let gameId = "00000000";
       if (cur.per_game_profiles_enabled) {
@@ -252,6 +281,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       applySettings,
       setPerGameEnabled,
       setControllerMode,
+      setTdpRange,
       setRogAllyThermalPolicy,
       setRogAllyFanMode,
       setRogAllyMcuPowersave,
@@ -265,6 +295,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       applySettings,
       setPerGameEnabled,
       setControllerMode,
+      setTdpRange,
       setRogAllyThermalPolicy,
       setRogAllyFanMode,
       setRogAllyMcuPowersave,
