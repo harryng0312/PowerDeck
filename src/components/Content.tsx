@@ -1,4 +1,4 @@
-import { ReactNode, useRef, useState } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import { DialogButton, Focusable, GamepadButton, PanelSection, PanelSectionRow } from "@decky/ui";
 import { FaBolt, FaDesktop, FaFan, FaLayerGroup, FaMicrochip } from "react-icons/fa";
 
@@ -53,6 +53,13 @@ function Sections() {
   const [activeTab, setActiveTab] = useState(lastTab);
   const bar = useRef<HTMLDivElement>(null);
   const { state, loading, error } = useSettings();
+  const ready = !loading && !error && !!state;
+
+  // Put the controller on the tab bar as soon as it is there, so that LB/RB
+  // and the D-pad work without first moving down from Decky's title.
+  useEffect(() => {
+    if (ready) bar.current?.querySelector<HTMLElement>('button[aria-selected="true"]')?.focus();
+  }, [ready]);
 
   if (loading) {
     return (
@@ -163,22 +170,23 @@ function Sections() {
     setActiveTab(id);
   };
 
-  // One tab left (-1) or right (+1); false at either end.
+  // One tab left (-1) or right (+1); nothing at either end.
   const stepBy = (step: number) => {
     const next = tabs[index + step];
-    if (!next) return false;
+    if (!next) return;
     showTab(next.id);
     // The focused control goes away with its tab, so focus moves to the bar.
     bar.current?.querySelectorAll<HTMLElement>("button")[index + step]?.focus();
-    return true;
   };
 
-  // LB/RB step through the tabs, as they do on Steam's tabbed pages.
+  // LB/RB step through the tabs, as they do on Steam's tabbed pages. They are
+  // kept even at either end, so they never reach Steam from inside the panel.
   const onButtonDown = (evt: any) => {
     const button = evt?.detail?.button;
     const step =
       button === GamepadButton.BUMPER_LEFT ? -1 : button === GamepadButton.BUMPER_RIGHT ? 1 : 0;
-    if (!step || !stepBy(step)) return;
+    if (!step) return;
+    stepBy(step);
     evt.preventDefault?.();
     evt.stopPropagation?.();
   };
@@ -200,6 +208,7 @@ function Sections() {
               key={tab.id}
               aria-label={tab.label}
               aria-selected={tab.id === current.id}
+              preferredFocus={tab.id === current.id}
               onClick={() => showTab(tab.id)}
               // No background here: it would hide Steam's focus highlight.
               style={{

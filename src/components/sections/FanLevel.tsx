@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { PanelSection, PanelSectionRow } from "@decky/ui";
-import { FaFire, FaFan, FaMicrochip, FaSlidersH, FaStar, FaThermometerHalf } from "react-icons/fa";
+import { FaFire, FaFan, FaMicrochip, FaSlidersH, FaStar, FaSun, FaThermometerHalf } from "react-icons/fa";
 
 import { getFanStatus, setFanCurve, setFanLevel } from "../../api";
 import { useSettings } from "../../settings/SettingsProvider";
@@ -22,7 +22,6 @@ const LEVEL_ICONS: { [level: string]: string } = {
   auto: "auto",
   quiet: "quiet",
   balanced: "moderate",
-  cooling: "aggressive",
 };
 
 const POLL_MS = 2000;
@@ -86,6 +85,7 @@ export function FanLevelSection() {
           notches={levels.length}
           valueIcons={levels.map((name) => {
             if (name === "default") return <FaStar />;
+            if (name === "cooling") return <FaSun />;
             if (name === "max") return <FaFire />;
             if (name === "custom") return <FaSlidersH />;
             return coolingIcon(LEVEL_ICONS[name] ?? "auto");

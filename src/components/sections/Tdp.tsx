@@ -1,7 +1,7 @@
 import { PanelSection, PanelSectionRow, ToggleField } from "@decky/ui";
 
 import { useSettings } from "../../settings/SettingsProvider";
-import { PptRangeSlider } from "../PptRangeSlider";
+import { RangeSlider } from "../RangeSlider";
 import { LabeledSlider } from "../shared";
 
 interface TdpSectionProps {
@@ -39,11 +39,15 @@ export function TdpSection({ softMode = false }: TdpSectionProps) {
   const fastMax = ppt.fast_max ?? tdp;
   const slowMax = ppt.slow_max ?? tdp;
   // Offsets are stored, not watts, so both limits follow the TDP slider.
-  const setPpt = (changed: { slow?: number; fast?: number }) =>
+  // sPPT is the low knob and fPPT the high one.
+  const setPpt = (changed: { low?: number; high?: number }) =>
     applySettings({
-      ...(changed.slow != null ? { slowPptOffset: changed.slow - tdp } : {}),
-      ...(changed.fast != null ? { fastPptOffset: changed.fast - tdp } : {}),
+      ...(changed.low != null ? { slowPptOffset: changed.low - tdp } : {}),
+      ...(changed.high != null ? { fastPptOffset: changed.high - tdp } : {}),
     });
+  // A range that was switched off counts as no limit: the whole chip range.
+  const rangeLow = range.enabled ? range.min : range.floor;
+  const rangeHigh = range.enabled ? range.max : limits.max;
 
   return (
     <PanelSection title={softMode ? "TDP Control (Soft - Governor/EPP Mapping)" : "TDP Control"}>
@@ -110,12 +114,22 @@ export function TdpSection({ softMode = false }: TdpSectionProps) {
           {pptCustom && (
             <PanelSectionRow>
               {tdp < fastMax ? (
-                <PptRangeSlider
-                  slow={slow}
-                  fast={fast}
+                <RangeSlider
+                  low={slow}
+                  high={fast}
                   min={tdp}
-                  slowMax={slowMax}
-                  fastMax={fastMax}
+                  max={fastMax}
+                  lowMax={slowMax}
+                  names={{ low: "sPPT", high: "fPPT" }}
+                  letters={{ low: "S", high: "F" }}
+                  label={(knob, watts) =>
+                    `${knob === "low" ? "sPPT" : "fPPT"}: ${watts}W (+${watts - tdp})`
+                  }
+                  caption={
+                    slowMax < fastMax
+                      ? `Range: ${tdp}W to sPPT ${slowMax}W / fPPT ${fastMax}W`
+                      : `Range: ${tdp}-${fastMax}W`
+                  }
                   onChange={setPpt}
                 />
               ) : (
@@ -130,44 +144,21 @@ export function TdpSection({ softMode = false }: TdpSectionProps) {
         </>
       )}
       {!softMode && (
-        <>
-          <PanelSectionRow>
-            <ToggleField
-              label="Custom TDP Range"
-              checked={range.enabled}
-              onChange={(v) => setTdpRange(v as boolean, range.min, range.max)}
-              description="Applies to every profile"
-            />
-          </PanelSectionRow>
-          {range.enabled && (
-            <>
-              <PanelSectionRow>
-                <LabeledSlider
-                  label="TDP Min"
-                  value={range.min}
-                  min={range.floor}
-                  max={range.max}
-                  step={1}
-                  displayValue={`${range.min} Watts`}
-                  onChange={(value) => setTdpRange(true, value, range.max)}
-                  description={`Range: ${range.floor}-${range.max}W`}
-                />
-              </PanelSectionRow>
-              <PanelSectionRow>
-                <LabeledSlider
-                  label="TDP Max"
-                  value={range.max}
-                  min={range.min}
-                  max={limits.max}
-                  step={1}
-                  displayValue={`${range.max} Watts`}
-                  onChange={(value) => setTdpRange(true, range.min, value)}
-                  description={`Range: ${range.min}-${limits.max}W`}
-                />
-              </PanelSectionRow>
-            </>
-          )}
-        </>
+        <PanelSectionRow>
+          <RangeSlider
+            low={rangeLow}
+            high={rangeHigh}
+            min={range.floor}
+            max={limits.max}
+            names={{ low: "TDP Min", high: "TDP Max" }}
+            letters={{ low: "L", high: "H" }}
+            label={(knob, watts) => `TDP ${knob === "low" ? "Min" : "Max"}: ${watts}W`}
+            caption={`Applies to every profile. Range: ${range.floor}-${limits.max}W`}
+            onChange={(changed) =>
+              setTdpRange(true, changed.low ?? rangeLow, changed.high ?? rangeHigh)
+            }
+          />
+        </PanelSectionRow>
       )}
       {softMode && state.capabilities.tdp_control.method && (
         <PanelSectionRow>

@@ -3,31 +3,41 @@ import { Focusable, GamepadButton, GamepadEvent } from "@decky/ui";
 
 import { COLORS } from "./shared";
 
-// @decky/ui has no slider with two knobs, so this one is drawn here: sPPT and
-// fPPT share a track that runs from the TDP to the burst ceiling.
+// @decky/ui has no slider with two knobs, so this one is drawn here: a low and
+// a high value on one track. The low one can never pass the high one.
 
-type Knob = "slow" | "fast";
+type Knob = "low" | "high";
 type Pair = Record<Knob, number>;
+const KNOBS: Knob[] = ["low", "high"];
 
-interface PptRangeSliderProps {
-  slow: number;
-  fast: number;
+interface RangeSliderProps {
+  low: number;
+  high: number;
   min: number;
-  slowMax: number;
-  fastMax: number;
-  /** Called with the limits that changed, in watts. */
+  max: number;
+  /** Where the low knob stops, when that is short of `max`. */
+  lowMax?: number;
+  /** What each knob is called. */
+  names: Record<Knob, string>;
+  /** One character drawn on each knob. */
+  letters: Record<Knob, string>;
+  /** Text above the track for a knob at `watts`. */
+  label: (knob: Knob, watts: number) => string;
+  caption: string;
+  /** Called with the values that changed. */
   onChange: (changed: Partial<Pair>) => void;
 }
 
-const NAMES: Record<Knob, string> = { slow: "sPPT", fast: "fPPT" };
-const TINT: Record<Knob, string> = { slow: COLORS.accent, fast: COLORS.statusWarn };
+const TINT: Record<Knob, string> = { low: COLORS.accent, high: COLORS.statusWarn };
 const KNOB_PX = 18;
 // A tap on the track also arrives as a press of A; ignore A for this long.
 const TAP_CLICK_MS = 400;
 
-export function PptRangeSlider({ slow, fast, min, slowMax, fastMax, onChange }: PptRangeSliderProps) {
-  const [pair, setPair] = useState<Pair>({ slow, fast });
-  const [active, setActive] = useState<Knob>("slow");
+export function RangeSlider({
+  low, high, min, max, lowMax = max, names, letters, label, caption, onChange,
+}: RangeSliderProps) {
+  const [pair, setPair] = useState<Pair>({ low, high });
+  const [active, setActive] = useState<Knob>("low");
   const [focused, setFocused] = useState(false);
   // Read by the event handlers, which can run again before React re-renders.
   const current = useRef<Pair>(pair);
@@ -39,26 +49,22 @@ export function PptRangeSlider({ slow, fast, min, slowMax, fastMax, onChange }: 
     setPair(next);
   };
 
-  useEffect(() => show({ slow, fast }), [slow, fast]);
+  useEffect(() => show({ low, high }), [low, high]);
 
-  const clamp = (value: number, max: number) => Math.min(Math.max(value, min), max);
+  const top = (knob: Knob) => (knob === "low" ? Math.min(lowMax, max) : max);
+  const clamp = (value: number, knob: Knob) => Math.min(Math.max(value, min), top(knob));
 
-  // sPPT can never exceed fPPT: whichever is moved past pushes the other.
+  // Whichever knob is moved past the other pushes it along.
   const move = (knob: Knob, watts: number) => {
-    const { slow: s, fast: f } = current.current;
-    if (knob === "slow") {
-      const next = clamp(watts, Math.min(slowMax, fastMax));
-      show({ slow: next, fast: Math.max(f, next) });
-    } else {
-      const next = clamp(watts, fastMax);
-      show({ slow: Math.min(s, next), fast: next });
-    }
+    const { low: l, high: h } = current.current;
+    const next = clamp(watts, knob);
+    show(knob === "low" ? { low: next, high: Math.max(h, next) } : { low: Math.min(l, next), high: next });
   };
 
   const save = (from: Pair) => {
     const changed: Partial<Pair> = {};
-    if (current.current.slow !== from.slow) changed.slow = current.current.slow;
-    if (current.current.fast !== from.fast) changed.fast = current.current.fast;
+    if (current.current.low !== from.low) changed.low = current.current.low;
+    if (current.current.high !== from.high) changed.high = current.current.high;
     if (Object.keys(changed).length) onChange(changed);
   };
 
@@ -77,23 +83,23 @@ export function PptRangeSlider({ slow, fast, min, slowMax, fastMax, onChange }: 
 
   const switchKnob = () => {
     if (Date.now() - touchedAt.current < TAP_CLICK_MS) return;
-    setActive((knob) => (knob === "slow" ? "fast" : "slow"));
+    setActive((knob) => (knob === "low" ? "high" : "low"));
   };
 
   const wattsAt = (evt: PointerEvent<HTMLDivElement>) => {
     const box = evt.currentTarget.getBoundingClientRect();
-    return Math.round(min + ((evt.clientX - box.left) / box.width) * (fastMax - min));
+    return Math.round(min + ((evt.clientX - box.left) / box.width) * (max - min));
   };
 
   const onPointerDown = (evt: PointerEvent<HTMLDivElement>) => {
     touchedAt.current = Date.now();
     evt.currentTarget.setPointerCapture?.(evt.pointerId);
     const watts = wattsAt(evt);
-    const { slow: s, fast: f } = current.current;
+    const { low: l, high: h } = current.current;
     // Stacked knobs come apart towards whichever side was touched.
     const knob: Knob =
-      s === f ? (watts < s ? "slow" : "fast")
-        : Math.abs(watts - s) <= Math.abs(watts - f) ? "slow" : "fast";
+      l === h ? (watts < l ? "low" : "high")
+        : Math.abs(watts - l) <= Math.abs(watts - h) ? "low" : "high";
     drag.current = { knob, from: current.current };
     setActive(knob);
     move(knob, watts);
@@ -118,30 +124,30 @@ export function PptRangeSlider({ slow, fast, min, slowMax, fastMax, onChange }: 
     drag.current = null;
   };
 
-  const percent = (watts: number) => ((watts - min) / (fastMax - min)) * 100;
-  const other: Knob = active === "slow" ? "fast" : "slow";
+  const percent = (watts: number) => ((watts - min) / (max - min)) * 100;
+  const other: Knob = active === "low" ? "high" : "low";
 
   return (
     <Focusable
       onActivate={switchKnob}
-      onOKActionDescription={`Adjust ${NAMES[other]}`}
+      onOKActionDescription={`Adjust ${names[other]}`}
       onGamepadDirection={onDirection}
       onGamepadFocus={() => setFocused(true)}
       onGamepadBlur={() => setFocused(false)}
       style={{ padding: "8px 0" }}
     >
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
-        {(["slow", "fast"] as Knob[]).map((knob) => (
+        {KNOBS.map((knob) => (
           <span
             key={knob}
             style={{ color: TINT[knob], fontWeight: focused && knob === active ? 700 : 400 }}
           >
-            {NAMES[knob]}: {pair[knob]}W (+{pair[knob] - min})
+            {label(knob, pair[knob])}
           </span>
         ))}
       </div>
       <div
-        data-ppt-track
+        data-range-track
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -153,16 +159,16 @@ export function PptRangeSlider({ slow, fast, min, slowMax, fastMax, onChange }: 
         <div
           style={{
             position: "absolute", top: 14, height: 4, background: "#fff",
-            left: `${percent(pair.slow)}%`, width: `${percent(pair.fast) - percent(pair.slow)}%`,
+            left: `${percent(pair.low)}%`, width: `${percent(pair.high) - percent(pair.low)}%`,
           }}
         />
-        {(["slow", "fast"] as Knob[]).map((knob) => (
+        {KNOBS.map((knob) => (
           <div
             key={knob}
             role="slider"
-            aria-label={NAMES[knob]}
+            aria-label={names[knob]}
             aria-valuemin={min}
-            aria-valuemax={knob === "slow" ? Math.min(slowMax, fastMax) : fastMax}
+            aria-valuemax={top(knob)}
             aria-valuenow={pair[knob]}
             style={{
               position: "absolute", top: 16 - KNOB_PX / 2, width: KNOB_PX, height: KNOB_PX,
@@ -173,14 +179,12 @@ export function PptRangeSlider({ slow, fast, min, slowMax, fastMax, onChange }: 
               zIndex: knob === active ? 2 : 1,
             }}
           >
-            {knob === "slow" ? "S" : "F"}
+            {letters[knob]}
           </div>
         ))}
       </div>
       <div style={{ fontSize: 11, color: COLORS.textSecondary, textAlign: "right" }}>
-        {slowMax < fastMax
-          ? `Range: ${min}W to sPPT ${slowMax}W / fPPT ${fastMax}W`
-          : `Range: ${min}-${fastMax}W`}
+        {caption}
       </div>
     </Focusable>
   );

@@ -75,9 +75,10 @@ PowerDeck running on the AYANEO Flip:
 
 ### CPU and Thermal Control
 - Thermal Design Power (TDP) adjustment within safe hardware limits
-- Fan levels on GPD handhelds with the `gpd-fan` driver: Auto (the device's own control), Quiet, Default, Balanced, Cooling, Max, and Custom (a curve you draw on a graph, by touch or controller); the graph shows the temperature right now (green below 72 °C, amber below 80 °C, red from 80 °C) with the fan's RPM; one level for all games on AC and battery alike (unlike the other settings, it is not part of a profile), rising at once and falling after 10 s. **Default is active as soon as the plugin is installed**; Auto, or turning the plugin off, hands the fan back
-- Quick Access panel split into TDP, CPU, GPU, fan and "more" tabs (LB / RB to switch; both are shown at the ends of the tab bar and can be tapped)
+- Fan levels on GPD handhelds with the `gpd-fan` driver: Auto (the device's own control), Custom (a curve you draw on a graph, by touch or controller), Default, Quiet, Balanced, Cooling and Max; the graph shows the temperature right now (green below 72 °C, amber below 80 °C, red from 80 °C) with the fan's RPM; one level for all games on AC and battery alike (unlike the other settings, it is not part of a profile), rising at once and falling after 10 s. **Default is active as soon as the plugin is installed**; Auto, or turning the plugin off, hands the fan back
+- Quick Access panel split into TDP, CPU, GPU, fan and "more" tabs (LB / RB to switch; both are shown at the ends of the tab bar and can be tapped; the panel opens with the controller on the tab bar, so they work at once)
 - Desktop Mode window (the separate `PowerDeckDesktop` app): the plugin opens `/run/powerdeck-desktop.sock` for the user Decky was installed for, and stays the only thing that writes to the hardware
+- A Min / Max range for the TDP slider, shared by every profile, set with two knobs on one slider
 - Optional per-profile sPPT / fPPT, set with two knobs on one slider that follows the TDP slider, up to 30% above it, on processors with measured burst ceilings
 - Power limits held to the maker's rating on listed devices (GPD Win 5: STAPM 80 W, PPT 85 W)
 - Optional TDP slider Min/Max range, saved for all profiles

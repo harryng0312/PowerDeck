@@ -492,7 +492,7 @@ Profile structure (via `PowerProfileData` dataclass):
 }
 ```
 
-**Custom PPT and TDP range:** `pptCustom`, `fastPptOffset` and `slowPptOffset` are profile fields. Offsets are watts above `tdp`, capped on apply at `tdp.ppt_ceiling()` (30% over `tdp`, and never above the part's measured `tdp_fast_limit_max` / `tdp_slow_limit_max`); the stored offset is kept; `apply_settings` applies the three together via `_apply_ppt()`. The TDP slider's Min/Max range is global (`tdp_range_*` in `settings.json`, callable `set_tdp_range`) and widens to fit a profile whose TDP falls outside it.
+**Custom PPT and TDP range:** `pptCustom`, `fastPptOffset` and `slowPptOffset` are profile fields. Offsets are watts above `tdp`, capped on apply at `tdp.ppt_ceiling()` (30% over `tdp`, and never above the part's measured `tdp_fast_limit_max` / `tdp_slow_limit_max`); the stored offset is kept; `apply_settings` applies the three together via `_apply_ppt()`. The TDP slider's Min/Max range is global (`tdp_range_*` in `settings.json`, callable `set_tdp_range`), set with the two-knob `RangeSlider` (no switch: knobs at both ends mean no limit), and widens to fit a profile whose TDP falls outside it.
 
 **Drift watchdog:** `_verify_tdp_limit()` compares STAPM, fast and slow against what the profile writes, and re-arms itself on resume. Attempts for a fast/slow-only mismatch are counted apart from STAPM ones, so a chip that clamps them cannot stop STAPM enforcement.
 

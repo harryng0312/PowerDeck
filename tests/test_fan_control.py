@@ -210,10 +210,11 @@ class LevelTests(unittest.TestCase):
         c.tick()
         self.assertEqual(hw.percent(), 60)
 
-    def test_levels_are_listed_quietest_first_after_auto(self):
+    def test_levels_are_listed_in_slider_order(self):
+        # Device, then the user's own curve, default, and quietest to loudest.
         FakeHwmon(self)
         self.assertEqual(controller(self).status()["levels"],
-                         ["auto", "quiet", "default", "balanced", "cooling", "max", "custom"])
+                         ["auto", "custom", "default", "quiet", "balanced", "cooling", "max"])
 
     def test_recover_releases_a_fan_left_on_manual(self):
         hw = FakeHwmon(self)

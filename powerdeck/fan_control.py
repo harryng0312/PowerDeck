@@ -31,7 +31,8 @@ from .hardware import gpd_fan
 CURVE_DIR = os.path.join(os.path.dirname(__file__), "data", "fan_curves")
 AUTO = "auto"
 CUSTOM = "custom"
-LEVELS = (AUTO, "quiet", "default", "balanced", "cooling", "max", CUSTOM)
+# The order of the slider: the device, the user's own curve, then ours.
+LEVELS = (AUTO, CUSTOM, "default", "quiet", "balanced", "cooling", "max")
 # The curve the user draws: fixed temperatures, one percent for each. The
 # floors keep it from stopping the fan on a hot chip.
 CUSTOM_TEMPS = (45, 60, 70, 80, 90)
