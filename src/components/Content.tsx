@@ -24,6 +24,30 @@ let lastTab = "tdp";
 const ACTIVE_COLOR = "#1a9fff";
 const ICON_STYLE = { display: "block" };
 
+// A shoulder button named at one end of the tab bar. Not a DialogButton, so the
+// D-pad does not stop on it; a finger can still tap it. The desktop app, which
+// has no controller, hides it by its class.
+function Bumper({ name, usable, onTap }: { name: string; usable: boolean; onTap: () => void }) {
+  return (
+    <div
+      className="powerdeck-bumper"
+      data-bumper={name}
+      onClick={onTap}
+      style={{
+        flex: "none",
+        padding: "2px 4px",
+        border: "1px solid #8b929a",
+        borderRadius: 4,
+        fontSize: 11,
+        fontWeight: 700,
+        opacity: usable ? 1 : 0.3,
+      }}
+    >
+      {name}
+    </div>
+  );
+}
+
 function Sections() {
   const [activeTab, setActiveTab] = useState(lastTab);
   const bar = useRef<HTMLDivElement>(null);
@@ -133,18 +157,24 @@ function Sections() {
     setActiveTab(id);
   };
 
-  // L1/R1 step through the tabs, as they do on Steam's tabbed pages.
+  // One tab left (-1) or right (+1); false at either end.
+  const stepBy = (step: number) => {
+    const next = tabs[index + step];
+    if (!next) return false;
+    showTab(next.id);
+    // The focused control goes away with its tab, so focus moves to the bar.
+    bar.current?.querySelectorAll<HTMLElement>("button")[index + step]?.focus();
+    return true;
+  };
+
+  // LB/RB step through the tabs, as they do on Steam's tabbed pages.
   const onButtonDown = (evt: any) => {
     const button = evt?.detail?.button;
     const step =
       button === GamepadButton.BUMPER_LEFT ? -1 : button === GamepadButton.BUMPER_RIGHT ? 1 : 0;
-    const next = step ? tabs[index + step] : undefined;
-    if (!next) return;
+    if (!step || !stepBy(step)) return;
     evt.preventDefault?.();
     evt.stopPropagation?.();
-    showTab(next.id);
-    // The focused control goes away with its tab, so focus moves to the bar.
-    bar.current?.querySelectorAll<HTMLElement>("button")[index + step]?.focus();
   };
 
   // Not Steam's Tabs: that one is a full page that positions its content over
@@ -152,11 +182,13 @@ function Sections() {
   // and unscrollable. Here everything stays in the panel's normal flow.
   return (
     <Focusable onButtonDown={onButtonDown}>
-      <div ref={bar}>
-        <Focusable
-          flow-children="horizontal"
-          style={{ display: "flex", gap: 4, padding: "0 16px 8px" }}
-        >
+      <div
+        ref={bar}
+        data-tab-bar
+        style={{ display: "flex", alignItems: "center", gap: 6, padding: "0 8px 8px" }}
+      >
+        <Bumper name="LB" usable={index > 0} onTap={() => stepBy(-1)} />
+        <Focusable flow-children="horizontal" style={{ display: "flex", flex: 1, minWidth: 0, gap: 4 }}>
           {tabs.map((tab) => (
             <DialogButton
               key={tab.id}
@@ -177,6 +209,7 @@ function Sections() {
             </DialogButton>
           ))}
         </Focusable>
+        <Bumper name="RB" usable={index < tabs.length - 1} onTap={() => stepBy(1)} />
       </div>
       <div key={current.id}>{current.content}</div>
     </Focusable>

@@ -8,6 +8,26 @@ PowerDeck provides per-game, per-power-source TDP, CPU, and GPU tuning for handh
 
 Profiles are written as JSON files in `~/.config/powerdeck/profiles/` and survive plugin updates and reboots. The plugin runs as root because it talks directly to AMD's System Management Unit (SMU) via `ryzenadj`.
 
+## Desktop Mode app
+
+To control PowerDeck from the desktop with a mouse or touch, install
+[PowerDeck Desktop](https://github.com/harryng0312/PowerDeckDesktop) as well.
+It is a window for this plugin, so the plugin must be installed and running.
+
+The app needs the build from the
+[`develop` branch of this repository](https://github.com/harryng0312/PowerDeck/tree/develop).
+The `fewtarius/PowerDeck` releases used under [Installation](#installation) do
+not include Desktop Mode support. To build the plugin:
+
+```bash
+git clone -b develop https://github.com/harryng0312/PowerDeck.git
+cd PowerDeck
+./package.sh
+```
+
+Then install `out/PowerDeck_ppt_fan.zip` with Decky's "Install Plugin from ZIP
+File".
+
 ## Screenshots
 
 PowerDeck running on the AYANEO Flip:
@@ -45,7 +65,7 @@ PowerDeck running on the AYANEO Flip:
 ### CPU and Thermal Control
 - Thermal Design Power (TDP) adjustment within safe hardware limits
 - Fan levels on GPD handhelds with the `gpd-fan` driver: Auto (the device's own control), Quiet, Default, Balanced, Cooling, Max, and Custom (a curve you draw on a graph, by touch or controller); the graph shows the temperature right now (green below 72 °C, amber below 80 °C, red from 80 °C) with the fan's RPM; one level for all games on AC and battery alike (unlike the other settings, it is not part of a profile), rising at once and falling after 10 s. **Default is active as soon as the plugin is installed**; Auto, or turning the plugin off, hands the fan back
-- Quick Access panel split into TDP, CPU, GPU, fan and "more" tabs (L1 / R1 to switch)
+- Quick Access panel split into TDP, CPU, GPU, fan and "more" tabs (LB / RB to switch; both are shown at the ends of the tab bar and can be tapped)
 - Desktop Mode window (the separate `PowerDeckDesktop` app): the plugin opens `/run/powerdeck-desktop.sock` for the user Decky was installed for, and stays the only thing that writes to the hardware
 - Optional per-profile sPPT / fPPT, set with two knobs on one slider that follows the TDP slider, up to 30% above it, on processors with measured burst ceilings
 - Power limits held to the maker's rating on listed devices (GPD Win 5: STAPM 80 W, PPT 85 W)
