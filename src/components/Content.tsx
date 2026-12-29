@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { PanelSection, PanelSectionRow, Tabs } from "@decky/ui";
+import { useRef, useState } from "react";
+import { DialogButton, Focusable, GamepadButton, PanelSection, PanelSectionRow } from "@decky/ui";
 import { FaBolt, FaDesktop, FaFan, FaLayerGroup, FaMicrochip } from "react-icons/fa";
 
 import { SettingsProvider, useSettings } from "../settings/SettingsProvider";
@@ -21,10 +21,12 @@ import { UpdatesSection } from "./sections/Updates";
 // The tab the user was on, so reopening the Quick Access menu returns to it.
 let lastTab = "tdp";
 
+const ACTIVE_COLOR = "#1a9fff";
 const ICON_STYLE = { display: "block" };
 
 function Sections() {
   const [activeTab, setActiveTab] = useState(lastTab);
+  const bar = useRef<HTMLDivElement>(null);
   const { state, loading, error } = useSettings();
 
   if (loading) {
@@ -66,7 +68,8 @@ function Sections() {
   const tabs = [
     {
       id: "tdp",
-      title: <FaBolt size={20} style={ICON_STYLE} />,
+      label: "TDP",
+      icon: <FaBolt size={18} style={ICON_STYLE} />,
       content: (
         <>
           <DeviceStatusSection />
@@ -79,19 +82,22 @@ function Sections() {
     },
     {
       id: "cpu",
-      title: <FaMicrochip size={20} style={ICON_STYLE} />,
+      label: "CPU",
+      icon: <FaMicrochip size={18} style={ICON_STYLE} />,
       content: <CpuSection />,
     },
     {
       id: "gpu",
-      title: <FaDesktop size={20} style={ICON_STYLE} />,
+      label: "GPU",
+      icon: <FaDesktop size={18} style={ICON_STYLE} />,
       content: <GpuSection />,
     },
     ...(showCooling || showAllyFans || showFanLevels
       ? [
           {
             id: "fan",
-            title: <FaFan size={20} style={ICON_STYLE} />,
+            label: "Fan",
+            icon: <FaFan size={18} style={ICON_STYLE} />,
             content: (
               <>
                 {showFanLevels && <FanLevelSection />}
@@ -104,7 +110,8 @@ function Sections() {
       : []),
     {
       id: "more",
-      title: <FaLayerGroup size={20} style={ICON_STYLE} />,
+      label: "More",
+      icon: <FaLayerGroup size={18} style={ICON_STYLE} />,
       content: (
         <>
           {device.battery_charge_limit_available && <BatterySection />}
@@ -117,42 +124,62 @@ function Sections() {
     },
   ];
 
-  // Decky's Tabs is made for a full page, so it is boxed into the Quick Access
-  // panel. Layout adapted from PowerControl's src/index.tsx (GPL-3.0-or-later,
-  // https://github.com/mengmeet/PowerControl).
+  const found = tabs.findIndex((tab) => tab.id === activeTab);
+  const index = found < 0 ? 0 : found;
+  const current = tabs[index];
+
+  const showTab = (id: string) => {
+    lastTab = id;
+    setActiveTab(id);
+  };
+
+  // L1/R1 step through the tabs, as they do on Steam's tabbed pages.
+  const onButtonDown = (evt: any) => {
+    const button = evt?.detail?.button;
+    const step =
+      button === GamepadButton.BUMPER_LEFT ? -1 : button === GamepadButton.BUMPER_RIGHT ? 1 : 0;
+    const next = step ? tabs[index + step] : undefined;
+    if (!next) return;
+    evt.preventDefault?.();
+    evt.stopPropagation?.();
+    showTab(next.id);
+    // The focused control goes away with its tab, so focus moves to the bar.
+    bar.current?.querySelectorAll<HTMLElement>("button")[index + step]?.focus();
+  };
+
+  // Not Steam's Tabs: that one is a full page that positions its content over
+  // whatever box it lands in, which in the Quick Access panel made it too wide
+  // and unscrollable. Here everything stays in the panel's normal flow.
   return (
-    <>
-      <style>
-        {`
-.powerdeck-tabs > div > div:first-child::before {
-  background: transparent;
-  box-shadow: none;
-  backdrop-filter: blur(50px);
-}
-`}
-      </style>
-      <div
-        className="powerdeck-tabs"
-        style={{
-          height: "95%",
-          width: "calc(100vw - 50px)",
-          maxWidth: "100%",
-          marginTop: "-12px",
-          position: "absolute",
-          contain: "layout style paint",
-        }}
-      >
-        <Tabs
-          activeTab={tabs.some((tab) => tab.id === activeTab) ? activeTab : "tdp"}
-          onShowTab={(id: string) => {
-            lastTab = id;
-            setActiveTab(id);
-          }}
-          autoFocusContents={true}
-          tabs={tabs as any}
-        />
+    <Focusable onButtonDown={onButtonDown}>
+      <div ref={bar}>
+        <Focusable
+          flow-children="horizontal"
+          style={{ display: "flex", gap: 4, padding: "0 16px 8px" }}
+        >
+          {tabs.map((tab) => (
+            <DialogButton
+              key={tab.id}
+              aria-label={tab.label}
+              aria-selected={tab.id === current.id}
+              onClick={() => showTab(tab.id)}
+              // No background here: it would hide Steam's focus highlight.
+              style={{
+                flex: 1,
+                minWidth: 0,
+                padding: "8px 0",
+                display: "flex",
+                justifyContent: "center",
+                borderBottom: `3px solid ${tab.id === current.id ? ACTIVE_COLOR : "transparent"}`,
+              }}
+            >
+              {tab.icon}
+            </DialogButton>
+          ))}
+        </Focusable>
       </div>
-    </>
+      <div key={current.id}>{current.content}</div>
+    </Focusable>
   );
 }
 

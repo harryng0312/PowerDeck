@@ -6,11 +6,15 @@ interface PowerDeckErrorBoundaryState {
   error: Error | null;
 }
 
+const RETRY_MS = 5000;
+
 export class ErrorBoundary extends Component<{ children: ReactNode }, PowerDeckErrorBoundaryState> {
   constructor(props: { children: ReactNode }) {
     super(props);
     this.state = { hasError: false, error: null };
   }
+
+  private retryTimer?: ReturnType<typeof setTimeout>;
 
   static getDerivedStateFromError(error: Error): PowerDeckErrorBoundaryState {
     return { hasError: true, error };
@@ -18,7 +22,18 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, PowerDeckE
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error("[PowerDeck] UI error:", error, errorInfo);
+    clearTimeout(this.retryTimer);
+    this.retryTimer = setTimeout(this.retry, RETRY_MS);
   }
+
+  componentWillUnmount() {
+    clearTimeout(this.retryTimer);
+  }
+
+  private retry = () => {
+    clearTimeout(this.retryTimer);
+    this.setState({ hasError: false, error: null });
+  };
 
   render() {
     if (this.state.hasError) {
@@ -35,7 +50,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, PowerDeckE
           <PanelSectionRow>
             <ButtonItem
               layout="below"
-              onClick={() => this.setState({ hasError: false, error: null })}
+              onClick={this.retry}
             >
               Retry Now
             </ButtonItem>
