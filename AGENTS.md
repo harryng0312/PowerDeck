@@ -315,7 +315,7 @@ test -f dist/index.js
 # Full build (including RyzenAdj)
 ./build.sh
 
-# Installable zip (out/PowerDeck_ppt.zip); needs Podman or Docker, see BUILD.md
+# Installable zip (out/PowerDeck_ppt_fan.zip); needs Podman or Docker, see BUILD.md
 ./package.sh
 ```
 
@@ -495,6 +495,8 @@ Profile structure (via `PowerProfileData` dataclass):
 **Custom PPT and TDP range:** `pptCustom`, `fastPptOffset` and `slowPptOffset` are profile fields. Offsets are watts above `tdp`, capped on apply at `tdp.ppt_ceiling()` (30% over `tdp`, and never above the part's measured `tdp_fast_limit_max` / `tdp_slow_limit_max`); the stored offset is kept; `apply_settings` applies the three together via `_apply_ppt()`. The TDP slider's Min/Max range is global (`tdp_range_*` in `settings.json`, callable `set_tdp_range`) and widens to fit a profile whose TDP falls outside it.
 
 **Drift watchdog:** `_verify_tdp_limit()` compares STAPM, fast and slow against what the profile writes, and re-arms itself on resume. Attempts for a fast/slow-only mismatch are counted apart from STAPM ones, so a chip that clamps them cannot stop STAPM enforcement.
+
+**Fan levels:** `fan_control.py` drives the `gpdfan` hwmon from curve files in `powerdeck/data/fan_curves/`. Profile field `fanLevel` picks one and starts as `default`, so the plugin drives the fan from first install; `auto` writes nothing. `fanProfile` is the older, unrelated cooling control. Speed rises at once and falls after `fall_delay_s`; 90 degC forces 100%. `pwm1_enable` is 1 or 2, never 0 (full speed). A `/bin/sh` watchdog returns the fan to the device if the plugin dies or stops beating.
 
 **Device power cap:** `tdp.DEVICE_POWER_CAPS` lists machines by DMI whose maker rates them below the chip (GPD Win 5: STAPM 80 W, fast/slow PPT 85 W). `set_tdp_native()` / `set_tdp_sysfs()` clamp every write, `capabilities.detect()` lowers the slider limits, and saved or BIOS values above it are applied at the cap.
 

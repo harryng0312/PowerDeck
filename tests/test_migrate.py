@@ -27,7 +27,7 @@ class MigrateTests(unittest.TestCase):
         self.profile = self.settings / "profiles/00000000_ac.json"
         self.profile.write_text(json.dumps({"tdp": 25, "epp": "power"}))
 
-        self.zip = self.tmp / "PowerDeck_ppt.zip"
+        self.zip = self.tmp / "PowerDeck_ppt_fan.zip"
         with zipfile.ZipFile(self.zip, "w") as zf:
             zf.writestr("PowerDeck/plugin.json", '{"name": "PowerDeck"}')
             zf.writestr("PowerDeck/VERSION", "1.0.92_ppt\n")

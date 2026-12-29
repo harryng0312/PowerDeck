@@ -1,7 +1,7 @@
 #!/bin/bash
 # Can this machine run PowerDeck's TDP control? Read-only: changes nothing.
 #
-#   sudo bash check.sh [PowerDeck_ppt.zip]
+#   sudo bash check.sh [PowerDeck_ppt_fan.zip]
 #
 # Exit code 0 when TDP control can work, 1 when something blocks it.
 set -uo pipefail
@@ -36,7 +36,7 @@ fi
 #    installed plugin, else the zip next to this script.
 ZIP="${1:-}"
 if [ -z "$ZIP" ] && [ ! -x "$INSTALLED" ]; then
-    ZIP="$(dirname "$0")/PowerDeck_ppt.zip"
+    ZIP="$(dirname "$0")/PowerDeck_ppt_fan.zip"
 fi
 
 RYZENADJ="$INSTALLED"
@@ -50,7 +50,7 @@ fi
 
 if [ ! -x "$RYZENADJ" ]; then
     fail "ryzenadj not found"
-    hint "Run: sudo bash check.sh /path/to/PowerDeck_ppt.zip"
+    hint "Run: sudo bash check.sh /path/to/PowerDeck_ppt_fan.zip"
 elif output="$("$RYZENADJ" -i 2>&1)" && grep -q "STAPM LIMIT" <<<"$output"; then
     ok "ryzenadj can read the chip"
     grep -E "STAPM LIMIT|PPT LIMIT (FAST|SLOW)" <<<"$output" | sed 's/^/      /'

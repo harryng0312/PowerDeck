@@ -1,8 +1,11 @@
-import { PanelSection, PanelSectionRow } from "@decky/ui";
+import { useState } from "react";
+import { PanelSection, PanelSectionRow, Tabs } from "@decky/ui";
+import { FaBolt, FaDesktop, FaFan, FaLayerGroup, FaMicrochip } from "react-icons/fa";
 
 import { SettingsProvider, useSettings } from "../settings/SettingsProvider";
 import { DeviceStatusSection } from "./sections/DeviceStatus";
 import { CoolingSection } from "./sections/Cooling";
+import { FanLevelSection } from "./sections/FanLevel";
 import { RogAllyFansSection } from "./sections/RogAllyFans";
 import { TdpSection } from "./sections/Tdp";
 import { PlatformProfileSection } from "./sections/PlatformProfile";
@@ -15,7 +18,13 @@ import { AdvancedSection } from "./sections/Advanced";
 import { RogAllyExtrasSection } from "./sections/RogAllyExtras";
 import { UpdatesSection } from "./sections/Updates";
 
+// The tab the user was on, so reopening the Quick Access menu returns to it.
+let lastTab = "tdp";
+
+const ICON_STYLE = { display: "block" };
+
 function Sections() {
+  const [activeTab, setActiveTab] = useState(lastTab);
   const { state, loading, error } = useSettings();
 
   if (loading) {
@@ -50,29 +59,99 @@ function Sections() {
   const hasWattControl =
     caps.tdp_control.available && (tdpMethod === "native_tdp" || tdpMethod === "intel_rapl");
 
+  const showCooling = device.has_fan_control && !isRogAlly;
+  const showAllyFans = isRogAlly && !!caps.rog_ally?.available_controls?.fan_control;
+  const showFanLevels = !!caps.fan_control?.available;
+
+  const tabs = [
+    {
+      id: "tdp",
+      title: <FaBolt size={20} style={ICON_STYLE} />,
+      content: (
+        <>
+          <DeviceStatusSection />
+          {hasWattControl && <TdpSection />}
+          {!caps.tdp_control.available && caps.tdp_control.has_soft_control && <TdpSection softMode />}
+          {device.powerControl?.platform_profile_available && <PlatformProfileSection />}
+          {isRogAlly && caps.rog_ally?.available_controls?.thermal_policy && <RogAllyThermalSection />}
+        </>
+      ),
+    },
+    {
+      id: "cpu",
+      title: <FaMicrochip size={20} style={ICON_STYLE} />,
+      content: <CpuSection />,
+    },
+    {
+      id: "gpu",
+      title: <FaDesktop size={20} style={ICON_STYLE} />,
+      content: <GpuSection />,
+    },
+    ...(showCooling || showAllyFans || showFanLevels
+      ? [
+          {
+            id: "fan",
+            title: <FaFan size={20} style={ICON_STYLE} />,
+            content: (
+              <>
+                {showFanLevels && <FanLevelSection />}
+                {showCooling && <CoolingSection />}
+                {showAllyFans && <RogAllyFansSection />}
+              </>
+            ),
+          },
+        ]
+      : []),
+    {
+      id: "more",
+      title: <FaLayerGroup size={20} style={ICON_STYLE} />,
+      content: (
+        <>
+          {device.battery_charge_limit_available && <BatterySection />}
+          {caps.controller.available && <ControllerSection />}
+          {isRogAlly && caps.rog_ally?.available_controls?.mcu_powersave && <RogAllyExtrasSection />}
+          <AdvancedSection />
+          <UpdatesSection />
+        </>
+      ),
+    },
+  ];
+
+  // Decky's Tabs is made for a full page, so it is boxed into the Quick Access
+  // panel. Layout adapted from PowerControl's src/index.tsx (GPL-3.0-or-later,
+  // https://github.com/mengmeet/PowerControl).
   return (
     <>
-      <DeviceStatusSection />
-
-      {device.has_fan_control && !isRogAlly && <CoolingSection />}
-      {isRogAlly && caps.rog_ally?.available_controls?.fan_control && <RogAllyFansSection />}
-
-      {hasWattControl && <TdpSection />}
-      {!caps.tdp_control.available && caps.tdp_control.has_soft_control && <TdpSection softMode />}
-      {device.powerControl?.platform_profile_available && <PlatformProfileSection />}
-
-      {isRogAlly && caps.rog_ally?.available_controls?.thermal_policy && <RogAllyThermalSection />}
-
-      <CpuSection />
-      <GpuSection />
-
-      {device.battery_charge_limit_available && <BatterySection />}
-      {caps.controller.available && <ControllerSection />}
-
-      {isRogAlly && caps.rog_ally?.available_controls?.mcu_powersave && <RogAllyExtrasSection />}
-
-      <AdvancedSection />
-      <UpdatesSection />
+      <style>
+        {`
+.powerdeck-tabs > div > div:first-child::before {
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: blur(50px);
+}
+`}
+      </style>
+      <div
+        className="powerdeck-tabs"
+        style={{
+          height: "95%",
+          width: "calc(100vw - 50px)",
+          maxWidth: "100%",
+          marginTop: "-12px",
+          position: "absolute",
+          contain: "layout style paint",
+        }}
+      >
+        <Tabs
+          activeTab={tabs.some((tab) => tab.id === activeTab) ? activeTab : "tdp"}
+          onShowTab={(id: string) => {
+            lastTab = id;
+            setActiveTab(id);
+          }}
+          autoFocusContents={true}
+          tabs={tabs as any}
+        />
+      </div>
     </>
   );
 }

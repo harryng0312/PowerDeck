@@ -1,7 +1,7 @@
-# Building `PowerDeck_ppt.zip`
+# Building `PowerDeck_ppt_fan.zip`
 
 A single command, `./package.sh`, works on both Mac and Bazzite. The result is
-`out/PowerDeck_ppt.zip`.
+`out/PowerDeck_ppt_fan.zip`.
 
 ## On Bazzite
 
@@ -21,13 +21,13 @@ cd PowerDeck
 
 **Do not use `sudo`** for `package.sh`. The first run takes longer because it has
 to download the images. When it finishes, the last line is
-`OK: out/PowerDeck_ppt.zip`.
+`OK: out/PowerDeck_ppt_fan.zip`.
 
 Then install it on the same machine:
 
 ```bash
-sudo bash check.sh out/PowerDeck_ppt.zip
-sudo bash migrate.sh out/PowerDeck_ppt.zip --reset-tdp
+sudo bash check.sh out/PowerDeck_ppt_fan.zip
+sudo bash migrate.sh out/PowerDeck_ppt_fan.zip --reset-tdp
 sudo reboot
 ```
 
@@ -40,7 +40,7 @@ settings.
 cd ~/PowerDeck
 git pull
 ./package.sh
-sudo bash migrate.sh out/PowerDeck_ppt.zip
+sudo bash migrate.sh out/PowerDeck_ppt_fan.zip
 sudo reboot
 ```
 
@@ -58,7 +58,7 @@ file out/ryzenadj-build/ryzenadj    # must show "x86-64"
 Copy the files to the handheld:
 
 ```bash
-scp out/PowerDeck_ppt.zip migrate.sh check.sh USER@IP:~/Downloads/
+scp out/PowerDeck_ppt_fan.zip migrate.sh check.sh USER@IP:~/Downloads/
 ```
 
 ## Troubleshooting

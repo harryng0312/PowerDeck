@@ -19,7 +19,7 @@ from typing import Any, Dict, Optional, Tuple
 
 import decky_plugin
 
-from . import capabilities, updates
+from . import capabilities, fan_control, updates
 from ._env import clean_env
 from .device_controllers import rog_ally
 from . import controller_emulation
@@ -65,6 +65,8 @@ class Plugin:
         self.capabilities: Optional[capabilities.Capabilities] = None
         self.current_profile_id: str = f"{GAME_DEFAULT_ID}_ac"
         self.current_profile: PowerProfile = PowerProfile()
+
+        self.fan = fan_control.FanController()
 
         # Backend game monitor state
         self._game_monitor_thread: Optional[threading.Thread] = None
@@ -147,6 +149,8 @@ class Plugin:
                 except Exception:
                     continue
 
+        self.fan.recover()
+
         # Read the BIOS limits before anything below writes over them.
         self._capture_firmware_limits()
 
@@ -185,6 +189,7 @@ class Plugin:
             target=self._game_monitor, daemon=True, name="GameMonitor"
         )
         self._game_monitor_thread.start()
+        self.fan.start()
         decky_plugin.logger.info("Backend game monitor thread started")
 
     async def _unload(self) -> None:
@@ -194,6 +199,7 @@ class Plugin:
             # Decky doesn't SIGKILL us on every shutdown.
             self._game_monitor_thread.join(timeout=5)
         self._game_monitor_thread = None
+        self.fan.stop()
         self.shutdown()
 
     # ── backend game monitor ────────────────────────────────────────────
@@ -675,6 +681,7 @@ class Plugin:
         self._apply_field("governor", profile.governor)
         self._apply_field("epp", profile.epp)
         self._apply_field("fanProfile", profile.fanProfile)
+        self._apply_field("fanLevel", profile.fanLevel)
         # GPU
         self._apply_field("gpuMode", profile.gpuMode)
         if profile.gpuMode == "range":
@@ -720,6 +727,8 @@ class Plugin:
             return cpu_mod.set_epp  # auto-selects best governor for swap
         if key == "fanProfile":
             return fan_mod.set_profile
+        if key == "fanLevel":
+            return self.fan.set_level
         if key == "gpuMode":
             return gpu_mod.set_mode
         if key == "gpuFreqMin":
@@ -1059,6 +1068,7 @@ class Plugin:
                 "gpu_mode": gpu_mod.get_mode(),
                 "platform_profile": platform_profile_mod.get_profile(),
                 "fan_profiles": fan_mod.available_profiles(),
+                "fan_control": self.fan.status(),
                 # `current` is the firmware's live limit, shown when the
                 # active profile carries no TDP of its own.
                 "tdp_limits": {
@@ -1102,6 +1112,10 @@ class Plugin:
             "current_profile_id": self.current_profile_id,
             "current_profile": self.current_profile.to_dict(),
         }
+
+    async def get_fan_status(self) -> Dict[str, Any]:
+        """Temperature and RPM for the fan tab to poll."""
+        return self.fan.status()
 
     async def apply_settings(self, partial: Dict[str, Any]) -> bool:
         """Apply a partial set of fields. May also carry `target_profile_id`

@@ -2,6 +2,7 @@ import { callable } from "@decky/api";
 import type {
   BackendState,
   ControllerMode,
+  FanControlState,
   UpdateCheckResult,
   UpdateStageResult,
 } from "./types";
@@ -11,6 +12,8 @@ export const getState = callable<[], BackendState>("get_state");
 export const applySettings = callable<[partial: any], boolean>("apply_settings");
 
 export const setPerGameProfilesEnabled = callable<[enabled: boolean], boolean>("set_per_game_profiles_enabled");
+
+export const getFanStatus = callable<[], FanControlState>("get_fan_status");
 
 export const setTdpRange = callable<[enabled: boolean, minWatts: number, maxWatts: number], boolean>("set_tdp_range");
 

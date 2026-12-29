@@ -1,0 +1,364 @@
+"""Fan levels for machines with the kernel's gpd-fan driver.
+
+A fake hwmon tree stands in for sysfs, so no test touches real hardware.
+"""
+from __future__ import annotations
+
+import asyncio
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import tests.conftest  # noqa: F401
+
+from powerdeck import fan_control
+from powerdeck.hardware import gpd_fan
+from powerdeck.plugin import Plugin
+from powerdeck.state import PowerProfile
+
+
+class FakeHwmon:
+    def __init__(self, test, *, fan=True, cpu=50, gpu=45):
+        self.root = Path(tempfile.mkdtemp(prefix="hwmon-"))
+        if fan:
+            self._add("gpdfan", pwm1_enable="2", pwm1="0", fan1_input="1700")
+        if cpu is not None:
+            self._add("k10temp", temp1_input=str(cpu * 1000))
+        if gpu is not None:
+            self._add("amdgpu", temp1_input=str(gpu * 1000))
+        patcher = mock.patch.object(gpd_fan, "HWMON_ROOT", str(self.root))
+        patcher.start()
+        test.addCleanup(patcher.stop)
+
+    def _add(self, name, **files):
+        d = self.root / f"hwmon{len(list(self.root.iterdir()))}"
+        d.mkdir()
+        (d / "name").write_text(name + "\n")
+        for key, value in files.items():
+            (d / key).write_text(value + "\n")
+
+    def _find(self, name):
+        for d in self.root.iterdir():
+            if (d / "name").read_text().strip() == name:
+                return d
+
+    def read(self, attr):
+        return (self._find("gpdfan") / attr).read_text().strip()
+
+    def write(self, attr, value):
+        (self._find("gpdfan") / attr).write_text(f"{value}\n")
+
+    def temp(self, cpu, gpu=45):
+        (self._find("k10temp") / "temp1_input").write_text(f"{cpu * 1000}\n")
+        (self._find("amdgpu") / "temp1_input").write_text(f"{gpu * 1000}\n")
+
+    def percent(self):
+        return round(int(self.read("pwm1")) * 100 / 255)
+
+
+class Clock:
+    now = 1000.0
+
+    def __call__(self):
+        return self.now
+
+
+def controller(test, clock=None):
+    c = fan_control.FanController(clock=clock or Clock(), watchdog=False)
+    test.addCleanup(c.stop)
+    return c
+
+
+class CurveTests(unittest.TestCase):
+    def test_the_curve_files(self):
+        curves = fan_control.load_curves()
+        expected = {
+            "default": [25, 40, 60, 80, 100],
+            "quiet": [20, 30, 40, 80, 100],
+            "balanced": [30, 50, 70, 90, 100],
+            "cooling": [40, 60, 80, 100, 100],
+            "max": [50, 70, 90, 100, 100],
+        }
+        self.assertEqual(set(curves), set(expected))
+        for name, percents in expected.items():
+            self.assertEqual(curves[name].points,
+                             tuple(zip((45, 60, 70, 80, 90), percents)), name)
+            self.assertEqual(curves[name].fall_delay_s, 10, name)
+
+    def test_interpolates_between_points_and_holds_the_ends(self):
+        points = ((45, 30), (60, 50))
+        self.assertEqual(
+            [fan_control.interpolate(points, t) for t in (20, 45, 51, 60, 80)],
+            [30, 30, 38, 50, 50])
+
+
+class DriverTests(unittest.TestCase):
+    def test_uses_the_hotter_of_cpu_and_gpu(self):
+        FakeHwmon(self, cpu=55, gpu=71)
+        self.assertEqual(gpd_fan.read_temp(), 71)
+
+    def test_auto_is_2_and_never_0_which_means_full_speed(self):
+        hw = FakeHwmon(self)
+        gpd_fan.set_percent(40)
+        self.assertEqual((hw.read("pwm1_enable"), hw.percent()), ("1", 40))
+        gpd_fan.set_auto()
+        self.assertEqual(hw.read("pwm1_enable"), "2")
+
+
+class LevelTests(unittest.TestCase):
+    def test_device_level_writes_nothing(self):
+        hw = FakeHwmon(self)
+        hw.write("pwm1_enable", "1")  # another program owns the fan
+        c = controller(self)
+        self.assertTrue(c.set_level("auto"))
+        c.tick()
+        self.assertEqual(hw.read("pwm1_enable"), "1")
+
+    def test_a_level_applies_at_once(self):
+        hw = FakeHwmon(self, cpu=70)
+        c = controller(self)
+        self.assertTrue(c.set_level("balanced"))
+        self.assertEqual((hw.read("pwm1_enable"), hw.percent()), ("1", 70))
+
+    def test_rises_at_once_and_falls_only_after_ten_seconds(self):
+        hw, clock = FakeHwmon(self, cpu=70), Clock()
+        c = controller(self, clock)
+        c.set_level("balanced")
+
+        def at(seconds, temp):
+            clock.now = 1000.0 + seconds
+            hw.temp(temp)
+            c.tick()
+            return hw.percent()
+
+        self.assertEqual(at(2, 80), 90, "up immediately")
+        self.assertEqual(at(4, 60), 90)
+        self.assertEqual(at(12, 60), 90, "10 s after the last hot reading")
+        self.assertEqual(at(14, 60), 50)
+
+    def test_heating_up_again_restarts_the_wait(self):
+        hw, clock = FakeHwmon(self, cpu=80), Clock()
+        c = controller(self, clock)
+        c.set_level("balanced")
+        for seconds, temp in ((2, 60), (8, 80), (10, 60), (18, 60)):
+            clock.now = 1000.0 + seconds
+            hw.temp(temp)
+            c.tick()
+        self.assertEqual(hw.percent(), 90)
+
+    def test_changing_level_does_not_wait(self):
+        hw = FakeHwmon(self, cpu=70)
+        c = controller(self)
+        c.set_level("max")
+        c.set_level("quiet")
+        self.assertEqual(hw.percent(), 40)
+
+    def test_90_degrees_forces_full_speed_whatever_the_file_says(self):
+        hw = FakeHwmon(self, cpu=91)
+        weak = fan_control.Curve(((45, 20), (100, 30)), 10)
+        with mock.patch.object(fan_control, "load_curves", return_value={"quiet": weak}):
+            c = controller(self)
+            c.set_level("quiet")
+        self.assertEqual(hw.percent(), 100)
+
+    def test_lost_temperature_hands_the_fan_back(self):
+        hw = FakeHwmon(self, cpu=70)
+        c = controller(self)
+        c.set_level("balanced")
+        with mock.patch.object(gpd_fan, "read_temp", return_value=None):
+            c.tick()
+        self.assertEqual(hw.read("pwm1_enable"), "2")
+        self.assertIsNotNone(c.status()["error"])
+        c.tick()
+        self.assertEqual(hw.read("pwm1_enable"), "1", "resumes when readings return")
+
+    def test_takes_the_fan_again_if_something_put_it_back_on_auto(self):
+        hw = FakeHwmon(self, cpu=70)
+        c = controller(self)
+        c.set_level("balanced")
+        hw.write("pwm1_enable", "2")
+        c.tick()
+        self.assertEqual((hw.read("pwm1_enable"), hw.percent()), ("1", 70))
+
+    def test_stop_hands_the_fan_back(self):
+        hw = FakeHwmon(self, cpu=70)
+        c = controller(self)
+        c.set_level("balanced")
+        c.stop()
+        self.assertEqual(hw.read("pwm1_enable"), "2")
+
+    def test_a_passing_error_does_not_drop_the_chosen_level(self):
+        hw = FakeHwmon(self, cpu=70)
+        c = controller(self)
+        with mock.patch.object(gpd_fan, "read_temp", return_value=None):
+            self.assertTrue(c.set_level("default"))
+        c.tick()
+        self.assertEqual((hw.read("pwm1_enable"), hw.percent()), ("1", 60))
+
+    def test_a_driver_that_loads_late_is_picked_up(self):
+        hw = FakeHwmon(self, cpu=70)
+        c = controller(self)
+        with mock.patch.object(gpd_fan, "is_available", return_value=False):
+            self.assertFalse(c.set_level("default"))
+            c.tick()
+        self.assertEqual(hw.read("pwm1_enable"), "2")
+        c.tick()
+        self.assertEqual(hw.percent(), 60)
+
+    def test_levels_are_listed_quietest_first_after_auto(self):
+        FakeHwmon(self)
+        self.assertEqual(controller(self).status()["levels"],
+                         ["auto", "quiet", "default", "balanced", "cooling", "max"])
+
+    def test_recover_releases_a_fan_left_on_manual(self):
+        hw = FakeHwmon(self)
+        hw.write("pwm1_enable", "1")
+        controller(self).recover()
+        self.assertEqual(hw.read("pwm1_enable"), "2")
+
+    def test_unsupported_machine(self):
+        FakeHwmon(self, fan=False)
+        c = controller(self)
+        self.assertFalse(c.set_level("balanced"))
+        self.assertTrue(c.set_level("auto"))
+        self.assertFalse(c.status()["available"])
+
+
+@unittest.skipIf(sys.platform == "win32", "needs /bin/sh")
+class WatchdogTests(unittest.TestCase):
+    """The helper that frees the fan if the plugin dies or hangs."""
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp(prefix="fanwd-"))
+        self.enable = self.dir / "pwm1_enable"
+        self.enable.write_text("1\n")
+        self.beat = self.dir / "beat"
+        self.beat.write_text("1")
+        self.owner = subprocess.Popen(["sleep", "30"])
+        self.addCleanup(self._kill, self.owner)
+
+    def _kill(self, proc):
+        if proc.poll() is None:
+            proc.kill()
+        proc.wait()
+
+    def _watch(self, limit=100):
+        proc = fan_control.start_watchdog(
+            self.owner.pid, str(self.enable), str(self.beat), pause=0.05, limit=limit)
+        self.addCleanup(fan_control.stop_watchdog, proc)
+        return proc
+
+    def _becomes_auto(self, seconds=3):
+        end = time.time() + seconds
+        while time.time() < end:
+            if self.enable.read_text().strip() == "2":
+                return True
+            time.sleep(0.05)
+        return False
+
+    def test_releases_when_the_owner_dies(self):
+        proc = self._watch()
+        time.sleep(0.2)
+        self.assertEqual(self.enable.read_text().strip(), "1")
+        self._kill(self.owner)
+        self.assertTrue(self._becomes_auto())
+        proc.wait(timeout=3)
+
+    def test_releases_when_the_owner_stops_beating(self):
+        self._watch(limit=4)
+        self.assertTrue(self._becomes_auto())
+
+    def test_stays_put_while_the_owner_beats(self):
+        self._watch(limit=10)
+        for n in range(20):
+            self.beat.write_text(str(n))
+            time.sleep(0.05)
+        self.assertEqual(self.enable.read_text().strip(), "1")
+
+    def test_releases_when_told_to_stop(self):
+        proc = self._watch()
+        time.sleep(0.2)
+        fan_control.stop_watchdog(proc)
+        self.assertEqual(self.enable.read_text().strip(), "2")
+
+
+def _run(coro):
+    loop = asyncio.new_event_loop()
+    try:
+        return loop.run_until_complete(coro)
+    finally:
+        loop.close()
+
+
+class PluginTests(unittest.TestCase):
+    def _plugin(self):
+        p = Plugin()
+        p.fan = controller(self)
+        p.current_profile_id = "00000000_ac"
+        p.current_profile = PowerProfile()
+        return p
+
+    def test_new_and_old_profiles_start_on_the_default_curve(self):
+        self.assertEqual(PowerProfile().fanLevel, "default")
+        p = self._plugin()
+        path = Path(p.profile_store._path("old_ac"))
+        path.write_text('{"tdp": 20, "fanProfile": "quiet", "fanMode": "auto"}')
+        self.assertEqual(p.profile_store.load("old_ac").fanLevel, "default")
+
+    def test_loading_a_profile_applies_the_default_curve(self):
+        hw = FakeHwmon(self, cpu=60)
+        p = self._plugin()
+        p._apply_profile_full(p.current_profile)
+        self.assertEqual((hw.read("pwm1_enable"), hw.percent()), ("1", 40))
+
+    def test_auto_is_remembered(self):
+        hw = FakeHwmon(self, cpu=60)
+        p = self._plugin()
+        p._apply_profile_full(p.current_profile)
+        self.assertTrue(_run(p.apply_settings({"fanLevel": "auto"})))
+        self.assertEqual(hw.read("pwm1_enable"), "2")
+        self.assertEqual(p.profile_store.load("00000000_ac").fanLevel, "auto")
+
+    def test_choosing_a_level_applies_and_saves_it(self):
+        hw = FakeHwmon(self, cpu=60)
+        p = self._plugin()
+        self.assertTrue(_run(p.apply_settings({"fanLevel": "cooling"})))
+        self.assertEqual(hw.percent(), 60)
+        self.assertEqual(p.profile_store.load("00000000_ac").fanLevel, "cooling")
+
+    def test_switching_to_a_device_profile_releases_the_fan(self):
+        hw = FakeHwmon(self, cpu=60)
+        p = self._plugin()
+        p.profile_store.save("00000000_battery", PowerProfile(fanLevel="auto"))
+        _run(p.apply_settings({"fanLevel": "cooling"}))
+        p.switch_active_profile("00000000_battery")
+        self.assertEqual(hw.read("pwm1_enable"), "2")
+
+    def test_unload_releases_the_fan(self):
+        hw = FakeHwmon(self, cpu=60)
+        p = self._plugin()
+        _run(p.apply_settings({"fanLevel": "max"}))
+        _run(p._unload())
+        self.assertEqual(hw.read("pwm1_enable"), "2")
+
+    def test_rejected_on_a_machine_without_the_driver(self):
+        FakeHwmon(self, fan=False)
+        p = self._plugin()
+        self.assertFalse(_run(p.apply_settings({"fanLevel": "quiet"})))
+        self.assertEqual(p.current_profile.fanLevel, "default")
+
+    def test_state_reports_the_fan(self):
+        FakeHwmon(self, cpu=60)
+        p = self._plugin()
+        status = _run(p.get_fan_status())
+        self.assertEqual((status["available"], status["temp"], status["rpm"]), (True, 60, 1700))
+        self.assertEqual(_run(p.get_state())["capabilities"]["fan_control"]["level"], "auto")
+
+
+if __name__ == "__main__":
+    unittest.main()

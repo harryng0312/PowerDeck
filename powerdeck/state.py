@@ -37,6 +37,8 @@ class PowerProfile:
     cpuCores: int = 8
     governor: str = "schedutil"
     fanProfile: str = "moderate"
+    # gpd-fan level (see fan_control): "auto" or the name of a curve file.
+    fanLevel: str = "default"
     smt: bool = True
     epp: str = "balance_performance"
     gpuMode: str = "auto"

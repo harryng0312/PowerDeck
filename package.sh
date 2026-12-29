@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build out/PowerDeck_ppt.zip for Decky's "Install Plugin from ZIP File".
+# Build out/PowerDeck_ppt_fan.zip for Decky's "Install Plugin from ZIP File".
 # Needs git, python3 and Podman or Docker. Node.js is used when present,
 # otherwise the frontend is built in a container too.
 set -euo pipefail
@@ -32,7 +32,7 @@ else
     in_container -e CI=true docker.io/library/node:22-bookworm bash -c "$FRONTEND"
 fi
 
-rm -rf out/pkg out/PowerDeck_ppt.zip
+rm -rf out/pkg out/PowerDeck_ppt_fan.zip
 P=out/pkg/PowerDeck
 mkdir -p "$P/dist" "$P/RyzenAdj/build"
 cp main.py plugin.json package.json VERSION LICENSE README.md ca-certificates.crt "$P/"
@@ -40,5 +40,5 @@ cp -R powerdeck "$P/"
 find "$P" -name __pycache__ -type d -prune -exec rm -rf {} +
 cp dist/index.js dist/index.js.map "$P/dist/"
 cp out/ryzenadj-build/ryzenadj "$P/RyzenAdj/build/"
-python3 -c 'import shutil; shutil.make_archive("out/PowerDeck_ppt", "zip", "out/pkg", "PowerDeck")'
-echo "OK: out/PowerDeck_ppt.zip"
+python3 -c 'import shutil; shutil.make_archive("out/PowerDeck_ppt_fan", "zip", "out/pkg", "PowerDeck")'
+echo "OK: out/PowerDeck_ppt_fan.zip"

@@ -2,13 +2,13 @@
 # Move a device from the original PowerDeck to the _ppt build, or back.
 # Run on the device itself. See MIGRATE.md.
 #
-#   sudo bash migrate.sh PowerDeck_ppt.zip [--reset-tdp]
+#   sudo bash migrate.sh PowerDeck_ppt_fan.zip [--reset-tdp]
 #   sudo bash migrate.sh --restore <backup folder>
 set -euo pipefail
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 usage() {
-    echo "Usage: sudo bash migrate.sh <PowerDeck_ppt.zip> [--reset-tdp]" >&2
+    echo "Usage: sudo bash migrate.sh <PowerDeck_ppt_fan.zip> [--reset-tdp]" >&2
     echo "       sudo bash migrate.sh --restore <backup folder>" >&2
     exit 1
 }
@@ -68,7 +68,7 @@ trap 'rm -rf "$WORK"' EXIT
 unzip -q "$ZIP" -d "$WORK"
 NEW="$WORK/PowerDeck"
 [ -f "$NEW/plugin.json" ] && [ -f "$NEW/VERSION" ] && [ -f "$NEW/RyzenAdj/build/ryzenadj" ] \
-    || die "$ZIP is not a complete PowerDeck_ppt.zip"
+    || die "$ZIP is not a complete PowerDeck_ppt_fan.zip"
 
 # Stop first so the old plugin cannot rewrite its files during the backup.
 systemctl stop plugin_loader

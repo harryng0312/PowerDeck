@@ -91,7 +91,7 @@ class CheckTests(unittest.TestCase):
         self.assertIn("WARN  Handheld Daemon is running", result.stdout)
 
     def test_uses_ryzenadj_from_the_zip_before_install(self):
-        archive = self.tmp / "PowerDeck_ppt.zip"
+        archive = self.tmp / "PowerDeck_ppt_fan.zip"
         with zipfile.ZipFile(archive, "w") as zf:
             zf.writestr("PowerDeck/RyzenAdj/build/ryzenadj", WORKING)
 

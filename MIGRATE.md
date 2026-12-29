@@ -4,7 +4,7 @@ For machines that have `fewtarius`'s PowerDeck installed through Decky Loader.
 
 ## Before you start
 
-- Get the three files `PowerDeck_ppt.zip`, `migrate.sh` and `check.sh` from the
+- Get the three files `PowerDeck_ppt_fan.zip`, `migrate.sh` and `check.sh` from the
   [Releases](https://github.com/harryng0312/PowerDeck/releases) page. To build
   them yourself, see [BUILD.md](BUILD.md).
 - Put all three in the same folder on the handheld, for example `~/Downloads`.
@@ -19,7 +19,7 @@ For machines that have `fewtarius`'s PowerDeck installed through Decky Loader.
 
    ```bash
    cd ~/Downloads
-   sudo bash check.sh PowerDeck_ppt.zip
+   sudo bash check.sh PowerDeck_ppt_fan.zip
    ```
 
    Fix every `FAIL` line before going on. See
@@ -27,7 +27,7 @@ For machines that have `fewtarius`'s PowerDeck installed through Decky Loader.
 3. Run the install script:
 
    ```bash
-   sudo bash migrate.sh PowerDeck_ppt.zip --reset-tdp
+   sudo bash migrate.sh PowerDeck_ppt_fan.zip --reset-tdp
    ```
 
 4. **Reboot** (`sudo reboot`). This step is required.

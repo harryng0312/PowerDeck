@@ -206,16 +206,16 @@ jobs:
 
           # The folder inside stays PowerDeck/ so it replaces an existing
           # install and keeps its settings; only the file name is suffixed.
-          ( cd out && zip -r PowerDeck_ppt.zip PowerDeck )
+          ( cd out && zip -r PowerDeck_ppt_fan.zip PowerDeck )
 
           echo "=== Zip contents ==="
-          unzip -l out/PowerDeck_ppt.zip
+          unzip -l out/PowerDeck_ppt_fan.zip
 
       - name: Publish PowerDeck Artifact
         uses: actions/upload-artifact@v4
         with:
           name: PowerDeck
-          path: out/PowerDeck_ppt.zip
+          path: out/PowerDeck_ppt_fan.zip
 
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -245,7 +245,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            /tmp/artifacts/PowerDeck/PowerDeck_ppt.zip
+            /tmp/artifacts/PowerDeck/PowerDeck_ppt_fan.zip
             migrate.sh
             check.sh
           tag_name: ${{ github.ref_name }}
@@ -263,7 +263,7 @@ jobs:
             - Per-game profile support
 
             ## Installation
-            1. Download `PowerDeck_ppt.zip` below
+            1. Download `PowerDeck_ppt_fan.zip` below
             2. Decky settings: enable Developer Mode
             3. Developer: Install Plugin from ZIP File
 

@@ -1,5 +1,7 @@
 export interface PowerProfile {
   tdp: number | null;
+  /** gpd-fan level; "auto" leaves the fan to the device. */
+  fanLevel?: string;
   pptCustom?: boolean;
   fastPptOffset?: number | null;
   slowPptOffset?: number | null;
@@ -153,6 +155,18 @@ export interface DeviceInfo {
   form_factor?: string;
 }
 
+export interface FanControlState {
+  available: boolean;
+  levels: string[];
+  /** [temperature, percent] points of each level. */
+  curves: { [level: string]: [number, number][] };
+  level: string;
+  percent: number | null;
+  temp: number | null;
+  rpm: number | null;
+  error: string | null;
+}
+
 export interface BackendState {
   plugin_version: string;
   plugin_loader_restart_in_progress: boolean;
@@ -172,6 +186,7 @@ export interface BackendState {
     gpu_mode: string | null;
     platform_profile: string | null;
     fan_profiles: string[];
+    fan_control: FanControlState;
     tdp_limits: {
       min: number;
       max: number;
