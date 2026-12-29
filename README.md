@@ -79,7 +79,7 @@ PowerDeck running on the AYANEO Flip:
 
 ### Strix Halo Desktop APU Support
 - Full TDP control on Ryzen AI MAX 300 series (Strix Halo, Zen 5)
-- `tctl-temp` thermal limit (the family has no APU skin temperature sensor)
+- The thermal limit is the one set in the BIOS: PowerDeck reads it at boot and writes it back with every TDP write, or 88 °C if it cannot be read; `POWERDECK_TCTL_TEMP` overrides both (the family has no APU skin temperature sensor)
 - Radeon 8060S / 8050S iGPU frequency control via amdgpu sysfs
 - cTDP range 45-120W per AMD spec, up to 130W on some boards (Beelink GTR9 PRO, Framework Desktop)
 - Works on JELOS via `iomem=relaxed` kernel cmdline for direct SMU access

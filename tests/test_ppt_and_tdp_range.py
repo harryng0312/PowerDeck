@@ -6,6 +6,7 @@ Ryzen AI MAX+ 395 limits are used throughout: fPPT 120 W, sPPT 100 W and a
 from __future__ import annotations
 
 import asyncio
+import subprocess
 import unittest
 from unittest import mock
 
@@ -45,6 +46,15 @@ def _plugin(tdp=45, measured=True, native=True, **profile):
 def _smu(stapm, fast, slow):
     info = {"STAPM LIMIT": stapm, "PPT LIMIT FAST": fast, "PPT LIMIT SLOW": slow}
     return mock.patch.object(tdp_mod, "get_smu_info", return_value=info)
+
+
+def _ryzenadj_command(fn):
+    """Run `fn` and return the flags ryzenadj was given."""
+    done = subprocess.CompletedProcess([], 0, "", "")
+    with mock.patch.object(tdp_mod, "_find_ryzenadj", return_value="/x/ryzenadj"), \
+         mock.patch.object(tdp_mod.subprocess, "run", return_value=done) as run:
+        fn()
+    return " ".join(run.call_args[0][0][1:])
 
 
 def _writes(ok=True):

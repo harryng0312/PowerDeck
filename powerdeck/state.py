@@ -190,7 +190,7 @@ class PersistentSettings:
         "tdp_range_min": None,
         "tdp_range_max": None,
         # SMU limits as the BIOS left them this boot, before PowerDeck wrote
-        # anything: {"boot_id", "stapm", "fast", "slow", "apu_slow"}.
+        # anything: {"boot_id", "stapm", "fast", "slow", "apu_slow", "tctl"}.
         "firmware_limits": None,
     }
 

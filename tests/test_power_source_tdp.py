@@ -15,7 +15,7 @@ import tests.conftest  # noqa: F401
 
 from powerdeck.hardware import ac as ac_mod, tdp as tdp_mod
 from powerdeck.state import PowerProfile
-from tests.test_ppt_and_tdp_range import CEIL, _plugin, _run, _smu, _writes
+from tests.test_ppt_and_tdp_range import CEIL, _plugin, _run, _ryzenadj_command, _smu, _writes
 
 BIOS = {"boot_id": "b1", "stapm": 45, "fast": 55, "slow": 50, "apu_slow": 55}
 
@@ -148,6 +148,36 @@ class BiosCaptureTests(unittest.TestCase):
         p = _setup(bios=dict(BIOS, boot_id="b1", stapm=80))
         self.assertEqual(self._capture(p, "b1")["stapm"], 80)
         self.assertEqual(self._capture(p, "b2")["stapm"], 45)
+
+    def _captured_tctl(self, reading):
+        p = _setup(bios=None)
+        info = {"STAPM LIMIT": 45.0}
+        if reading is not None:
+            info["THM LIMIT CORE"] = reading
+        with mock.patch.object(tdp_mod, "get_smu_info", return_value=info), \
+             mock.patch.object(p, "_boot_id", return_value="b2"):
+            p._capture_firmware_limits()
+        return p.persistent.get("firmware_limits")["tctl"]
+
+    def test_remembers_the_bios_thermal_limit(self):
+        self.assertEqual(self._captured_tctl(85.0), 85)
+
+    def test_ignores_a_missing_or_implausible_thermal_limit(self):
+        for reading in (None, 0.0, 255.0):
+            self.assertIsNone(self._captured_tctl(reading), reading)
+
+    def _command(self, tdp, bios):
+        p = _setup("ac", tdp=tdp, bios=bios)
+        return _ryzenadj_command(lambda: p._apply_power(p.current_profile))
+
+    def test_writes_the_bios_thermal_limit_back(self):
+        # The user's own TDP and the restore of the BIOS limits alike.
+        for tdp in (40, None):
+            self.assertIn("--tctl-temp=85", self._command(tdp, dict(BIOS, tctl=85)), tdp)
+
+    def test_writes_88_when_the_bios_thermal_limit_is_unknown(self):
+        for tdp in (40, None):
+            self.assertIn("--tctl-temp=88", self._command(tdp, BIOS), tdp)
 
 
 class PerGameToggleTests(unittest.TestCase):

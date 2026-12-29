@@ -169,6 +169,10 @@ def custom_limits(
     return stapm, max(fast, slow), slow
 
 
+# Used only when the BIOS's own thermal limit could not be read.
+FALLBACK_TCTL_TEMP = 88
+
+
 def set_tdp_native(
     watts: int,
     *,
@@ -177,6 +181,7 @@ def set_tdp_native(
     sustained_limit: Optional[int] = None,
     stapm_limit: Optional[int] = None,
     apu_slow_limit: Optional[int] = None,
+    tctl_temp: Optional[int] = None,
 ) -> bool:
     """Write STAPM/fast/slow via ryzenadj. Returns True on success.
 
@@ -213,8 +218,12 @@ def set_tdp_native(
         f"--stapm-limit={stapm_limit}",
         f"--fast-limit={fast_limit}",
         f"--slow-limit={sustained_limit}",
-        f"--tctl-temp={int(os.environ.get('POWERDECK_TCTL_TEMP', 95))}",
     ]
+    # Written every time so that another tool's value does not outlive this
+    # write. The caller passes the BIOS's own limit, which wins over the
+    # fallback: a fixed number would undo what the user chose in the BIOS.
+    thermal = os.environ.get("POWERDECK_TCTL_TEMP") or tctl_temp or FALLBACK_TCTL_TEMP
+    cmd.append(f"--tctl-temp={int(thermal)}")
     # PPT LIMIT APU is the package-wide window. Leave it alone unless the
     # caller asks, because it also gates the iGPU on an APU.
     if apu_slow_limit is not None:
@@ -275,6 +284,7 @@ def set_tdp(
     burst_delta: Optional[int] = None,
     fast_offset: Optional[int] = None,
     slow_offset: Optional[int] = None,
+    tctl_temp: Optional[int] = None,
 ) -> Tuple[bool, str]:
     """Single TDP set. Returns (ok, method).
 
@@ -296,6 +306,7 @@ def set_tdp(
             # PPT LIMIT APU gates the whole package including the iGPU, so
             # it has to be high enough that the burst ceiling is reachable.
             apu_slow_limit=fast * 1000,
+            tctl_temp=tctl_temp,
         )
         if ok:
             return True, "ryzenadj"

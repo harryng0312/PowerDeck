@@ -784,6 +784,7 @@ class Plugin:
                 burst_delta=caps.tdp_burst_delta,
                 fast_offset=profile.fastPptOffset if custom else None,
                 slow_offset=profile.slowPptOffset if custom else None,
+                tctl_temp=(self.persistent.get("firmware_limits") or {}).get("tctl"),
             )[0]
         if caps.gpu_vendor == "intel":
             # Intel exposes RAPL on platform_profile-less devices.
@@ -868,6 +869,7 @@ class Plugin:
             fast_limit=base["fast"] * 1000,
             sustained_limit=base["slow"] * 1000,
             apu_slow_limit=base["apu_slow"] * 1000,
+            tctl_temp=base.get("tctl"),
         )
 
     def _boot_id(self) -> str:
@@ -902,12 +904,16 @@ class Plugin:
         def watts(name: str) -> int:
             return capped(live.get(name) or stapm, cap and cap.ppt)
 
+        # A reading outside this range is a misread table, not a BIOS choice.
+        thermal = int(round(live.get("THM LIMIT CORE") or 0))
+
         self.persistent.set("firmware_limits", {
             "boot_id": boot_id,
             "stapm": capped(stapm, cap and cap.stapm),
             "fast": watts("PPT LIMIT FAST"),
             "slow": watts("PPT LIMIT SLOW"),
             "apu_slow": watts("PPT LIMIT APU"),
+            "tctl": thermal if 40 <= thermal <= 105 else None,
         })
 
     # ── custom fPPT / sPPT ──────────────────────────────────────────

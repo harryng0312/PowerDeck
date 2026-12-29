@@ -31,7 +31,7 @@ CURVE_DIR = os.path.join(os.path.dirname(__file__), "data", "fan_curves")
 AUTO = "auto"
 LEVELS = (AUTO, "quiet", "default", "balanced", "cooling", "max")
 # Full speed from here up, whatever a curve file says.
-SAFETY_TEMP_C = 90
+SAFETY_TEMP_C = 88
 TICK_S = 2
 
 _WATCHDOG = r'''

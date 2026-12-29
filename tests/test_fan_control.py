@@ -158,8 +158,8 @@ class LevelTests(unittest.TestCase):
         c.set_level("quiet")
         self.assertEqual(hw.percent(), 40)
 
-    def test_90_degrees_forces_full_speed_whatever_the_file_says(self):
-        hw = FakeHwmon(self, cpu=91)
+    def test_88_degrees_forces_full_speed_whatever_the_file_says(self):
+        hw = FakeHwmon(self, cpu=88)
         weak = fan_control.Curve(((45, 20), (100, 30)), 10)
         with mock.patch.object(fan_control, "load_curves", return_value={"quiet": weak}):
             c = controller(self)

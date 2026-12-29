@@ -13,6 +13,7 @@ import tests.conftest  # noqa: F401
 
 from powerdeck import capabilities
 from powerdeck.hardware import tdp as tdp_mod
+from tests.test_ppt_and_tdp_range import _ryzenadj_command
 from tests.test_power_source_tdp import _setup
 from tests.test_ppt_and_tdp_range import _run, _smu, _writes
 
@@ -31,12 +32,8 @@ def _on_win5():
 
 def _ryzenadj_args(fn):
     """Run `fn` and return the wattage arguments ryzenadj was given."""
-    done = subprocess.CompletedProcess([], 0, "", "")
-    with mock.patch.object(tdp_mod, "_find_ryzenadj", return_value="/x/ryzenadj"), \
-         mock.patch.object(tdp_mod.subprocess, "run", return_value=done) as run:
-        fn()
-    args = dict(a.lstrip("-").split("=") for a in run.call_args[0][0][1:])
-    return {k: int(v) // 1000 for k, v in args.items() if k.endswith("-limit") and k != "tctl-temp"}
+    args = dict(a.lstrip("-").split("=") for a in _ryzenadj_command(fn).split())
+    return {k: int(v) // 1000 for k, v in args.items() if k.endswith("-limit")}
 
 
 def _capped_setup(*args, **kwargs):
@@ -66,6 +63,15 @@ class DeviceCapTests(unittest.TestCase):
         with mock.patch.object(tdp_mod, "device_power_cap", return_value=None):
             args = _ryzenadj_args(lambda: tdp_mod.set_tdp_native(120))
         self.assertEqual(args["stapm-limit"], 120)
+
+    def test_thermal_limit_is_88_when_the_bios_one_is_not_known(self):
+        with _on_win5(), mock.patch.dict(tdp_mod.os.environ, clear=False) as env:
+            env.pop("POWERDECK_TCTL_TEMP", None)
+            self.assertIn("--tctl-temp=88", _ryzenadj_command(lambda: tdp_mod.set_tdp_native(45)))
+
+    def test_thermal_limit_is_written_only_when_asked_for(self):
+        with _on_win5(), mock.patch.dict(tdp_mod.os.environ, {"POWERDECK_TCTL_TEMP": "92"}):
+            self.assertIn("--tctl-temp=92", _ryzenadj_command(lambda: tdp_mod.set_tdp_native(45)))
 
     def test_rapl_fallback_is_clamped(self):
         with _on_win5(), mock.patch.object(tdp_mod, "file_exists", return_value=True), \
