@@ -9,6 +9,7 @@ profile merge path.
 
 from __future__ import annotations
 
+import json
 import pwd
 import re
 import signal
@@ -27,6 +28,7 @@ from . import controller_emulation
 from .hardware import (
     ac as ac_mod,
     battery as battery_mod,
+    panel as panel_mod,
     cpu as cpu_mod,
     fan as fan_mod,
     gpu as gpu_mod,
@@ -1181,6 +1183,14 @@ class Plugin:
                 if values.get(key) is not None:
                     setattr(self.current_profile, key, values[key])
             return self.profile_store.save(profile_id, self.current_profile)
+
+    async def get_panel_refresh(self, external: bool = False) -> Optional[Dict[str, Optional[int]]]:
+        """The refresh rates the screen in use declares, or None."""
+        return panel_mod.external_refresh() if external else panel_mod.built_in_refresh()
+
+    async def log_display_info(self, info: Dict[str, Any]) -> None:
+        """What Steam told the frontend about the screen, for troubleshooting."""
+        decky_plugin.logger.info(f"display info: {json.dumps(info)}")
 
     async def apply_settings(self, partial: Dict[str, Any]) -> bool:
         """Apply a partial set of fields. May also carry `target_profile_id`

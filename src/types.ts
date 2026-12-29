@@ -32,6 +32,12 @@ export interface PowerProfile {
   vrrExternal?: boolean | null;
 }
 
+/** What the EDID of the screen in use declares. */
+export interface PanelRefresh {
+  min: number | null;
+  max: number;
+}
+
 export type DisplayKey = "frameLimit" | "frameLimitOff" | "refreshRate" | "vrr";
 /** What Steam reports; a missing key is a setting Steam does not offer. */
 export type DisplayValues = Partial<{

@@ -85,6 +85,11 @@ class DisplaySettingsTest(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(self.plugin.current_profile.tdp)
         self.assertTrue(self.stored("00000000_ac")["vrr"])
 
+    async def test_what_the_screen_reported_goes_to_the_log(self):
+        with mock.patch.object(plugin_module.decky_plugin.logger, "info") as info:
+            await self.plugin.log_display_info({"current": 118, "gamescope": None})
+        info.assert_called_once_with('display info: {"current": 118, "gamescope": null}')
+
     async def test_per_game_off_is_reported(self):
         self.plugin.persistent.set("per_game_profiles_enabled", False)
         self.addCleanup(self.plugin.persistent.set, "per_game_profiles_enabled", True)

@@ -1,6 +1,8 @@
 // Steam's Frame Limit, Disable Frame Limit, Refresh Rate and VRR, read and
 // written through the same stores the Quick Access menu uses.
 
+import { findModuleExport } from "@decky/ui";
+
 import { DisplayKey, DisplayValues } from "../types";
 
 export interface SteamDisplay {
@@ -68,22 +70,59 @@ export function steamDisplay(win: any = window): SteamDisplay {
   };
 }
 
+// The service Steam's own frame limit slider gets its choices from. Looked for
+// until found; Steam has no public way to reach it.
+let gamescopeService: any;
+
+async function gamescopeState(): Promise<any> {
+  try {
+    gamescopeService ??= findModuleExport(
+      (e: any) => e?.GetStateHandler?.name === "Gamescope.GetState#1",
+    );
+    const reply = await gamescopeService?.GetState({});
+    return reply?.BSuccess() ? reply.Body().toObject().state : null;
+  } catch {
+    return null;
+  }
+}
+
 export interface DisplayPanel {
   maxRate: number;
   refreshRates: number[];
+  /** Steam's own frame limit choices; empty if it could not be asked. */
+  frameRates: number[];
   vrrCapable: boolean;
   vrrActive: boolean;
+  /** What the two sources said, for the plugin's log. */
+  reported: { gamescope: any; displayManager: any };
 }
 
-/** The primary screen, or null if Steam has not said. */
+/** The screen in use, or null if Steam has not said. */
 export async function readPanel(win: any = window): Promise<DisplayPanel | null> {
-  const display = primaryDisplay(await displayState(win));
-  if (!display) return null;
-  const refreshRates: number[] = display.supported_refresh_rates ?? [];
+  const screen = (await gamescopeState())?.active_display_info ?? null;
+  const display = primaryDisplay(await displayState(win)) ?? null;
+  if (!screen && !display) return null;
+  // Gamescope first: the display manager can report fewer rates than Steam's
+  // slider offers.
+  const refreshRates: number[] =
+    screen?.supported_refresh_rates ?? display?.supported_refresh_rates ?? [];
+  const frameRates: number[] = screen?.supported_frame_rates ?? [];
   return {
-    maxRate: display.refresh_rate_max || Math.max(0, ...refreshRates) || 120,
+    maxRate: frameRates.length
+      ? Math.max(...frameRates)
+      : Math.max(display?.refresh_rate_max ?? 0, ...refreshRates) || 120,
     refreshRates,
-    vrrCapable: !!display.is_vrr_capable,
-    vrrActive: !!display.is_vrr_output_active,
+    frameRates,
+    vrrCapable: !!(display ?? screen).is_vrr_capable,
+    vrrActive: !!display?.is_vrr_output_active,
+    reported: {
+      gamescope: screen,
+      displayManager: display && {
+        is_internal: display.is_internal,
+        refresh_rate_min: display.refresh_rate_min,
+        refresh_rate_max: display.refresh_rate_max,
+        supported_refresh_rates: display.supported_refresh_rates,
+      },
+    },
   };
 }

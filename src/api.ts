@@ -5,6 +5,7 @@ import type {
   DisplayContext,
   DisplaySettings,
   FanControlState,
+  PanelRefresh,
   UpdateCheckResult,
   UpdateStageResult,
 } from "./types";
@@ -16,6 +17,10 @@ export const applySettings = callable<[partial: any], boolean>("apply_settings")
 export const getDisplayContext = callable<[], DisplayContext>("get_display_context");
 
 export const recordDisplaySettings = callable<[profileId: string, values: DisplaySettings], boolean>("record_display_settings");
+
+export const logDisplayInfo = callable<[info: unknown], void>("log_display_info");
+
+export const getPanelRefresh = callable<[external: boolean], PanelRefresh | null>("get_panel_refresh");
 
 export const setFanLevel = callable<[level: string], boolean>("set_fan_level");
 export const setPerGameProfilesEnabled = callable<[enabled: boolean], boolean>("set_per_game_profiles_enabled");
