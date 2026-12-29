@@ -21,6 +21,28 @@ export interface PowerProfile {
   platformProfile?: string;
   thermalPolicy?: number;
   pstateMode?: string;
+  /** Steam's own display settings; null leaves Steam's value alone. */
+  frameLimit?: number | null;
+  frameLimitOff?: boolean | null;
+  refreshRate?: number | null;
+  vrr?: boolean | null;
+}
+
+export type DisplayKey = "frameLimit" | "frameLimitOff" | "refreshRate" | "vrr";
+/** What Steam reports; a missing key is a setting Steam does not offer. */
+export type DisplayValues = Partial<{
+  frameLimit: number;
+  frameLimitOff: boolean;
+  refreshRate: number;
+  vrr: boolean;
+}>;
+/** What a profile has saved. */
+export type DisplaySettings = Pick<PowerProfile, DisplayKey>;
+export interface DisplayContext {
+  profile_id: string;
+  ac_power: boolean;
+  per_game: boolean;
+  settings: DisplaySettings;
 }
 
 export interface RogAllyFanMode {

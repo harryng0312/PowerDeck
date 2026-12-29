@@ -50,6 +50,12 @@ class PowerProfile:
     platformProfile: Optional[str] = None
     thermalPolicy: Optional[int] = None
     pstateMode: Optional[str] = None
+    # Steam's own Frame Limit, Disable Frame Limit, Refresh Rate and VRR.
+    # The frontend writes them into Steam; None leaves Steam's value alone.
+    frameLimit: Optional[int] = None
+    frameLimitOff: Optional[bool] = None
+    refreshRate: Optional[int] = None
+    vrr: Optional[bool] = None
     lastUpdated: float = field(default_factory=time.time)
 
     def to_dict(self) -> Dict[str, Any]:

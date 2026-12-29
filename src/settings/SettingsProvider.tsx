@@ -8,7 +8,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { Router } from "@decky/ui";
 
 import {
   applySettings as applySettingsApi,
@@ -22,6 +21,7 @@ import {
   setTdpRange as setTdpRangeApi,
 } from "../api";
 import { BackendState, PowerProfile } from "../types";
+import { targetProfileId } from "./target";
 
 export interface SettingsContextValue {
   state: BackendState | null;
@@ -59,24 +59,6 @@ interface DebouncedPending {
 
 const DEBOUNCE_MS = 200;
 const POLL_INTERVAL_MS = 5000;
-
-function currentGameId(): { id: string; name: string } {
-  const appId = Router.MainRunningApp?.appid || "default";
-  const displayName = Router.MainRunningApp?.display_name || "Default";
-  let id = appId;
-  if (displayName !== "Default" && displayName !== "Steam") {
-    const clean = displayName.replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
-    if (clean && (appId === "default" || appId === "00000000" || appId.length < 3)) {
-      let hash = 0;
-      for (let i = 0; i < clean.length; i++) {
-        hash = (hash << 5) - hash + clean.charCodeAt(i);
-        hash |= 0;
-      }
-      id = `nonsteam_${Math.abs(hash)}`;
-    }
-  }
-  return { id, name: displayName };
-}
 
 export function SettingsProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<BackendState | null>(null);
@@ -260,12 +242,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         newAc = await getAcPowerStatusApi();
       } catch {}
 
-      let gameId = "00000000";
-      if (cur.per_game_profiles_enabled) {
-        const game = currentGameId();
-        if (game.id !== "default" && game.id !== "00000000") gameId = game.id;
-      }
-      const targetId = `${gameId}${newAc ? "_ac" : "_battery"}`;
+      const targetId = targetProfileId(cur.per_game_profiles_enabled, newAc);
       if (targetId === cur.current_profile_id && newAc === cur.ac_power) return;
       await applyImmediate({}, targetId);
       await refresh();

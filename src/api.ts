@@ -2,6 +2,8 @@ import { callable } from "@decky/api";
 import type {
   BackendState,
   ControllerMode,
+  DisplayContext,
+  DisplaySettings,
   FanControlState,
   UpdateCheckResult,
   UpdateStageResult,
@@ -10,6 +12,10 @@ import type {
 export const getState = callable<[], BackendState>("get_state");
 
 export const applySettings = callable<[partial: any], boolean>("apply_settings");
+
+export const getDisplayContext = callable<[], DisplayContext>("get_display_context");
+
+export const recordDisplaySettings = callable<[profileId: string, values: DisplaySettings], boolean>("record_display_settings");
 
 export const setFanLevel = callable<[level: string], boolean>("set_fan_level");
 export const setPerGameProfilesEnabled = callable<[enabled: boolean], boolean>("set_per_game_profiles_enabled");

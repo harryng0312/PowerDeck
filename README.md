@@ -86,6 +86,11 @@ PowerDeck running on the AYANEO Flip:
 - AMD `power_dpm_force_performance_level` switching (with JELOS safety net)
 - Hardware-appropriate stepping for Intel GPU compatibility
 
+### Steam Frame Limit and VRR
+- Frame Limit, Disable Frame Limit (with its Refresh Rate slider) and Enable VRR in the GPU tab, the same Steam settings as in the Quick Access menu
+- Saved per profile (each game, on AC and on battery) and applied by the plugin when the profile changes, even with the menu closed; a change made in Steam's own menu is saved to the active profile
+- A profile with nothing saved leaves Steam's value alone. Gaming Mode only: the Desktop Mode window does not show these
+
 ### System Power Management
 - CPU simultaneous multithreading (SMT) control
 - PCIe Active State Power Management configuration

@@ -123,6 +123,7 @@ interface LabeledSliderProps {
    * user a persistent visual anchor for "where am I" without reading the
    * label. Matches the colour/icon language of the pre-rewrite UI. */
   valueIcons?: ReactNode[];
+  disabled?: boolean;
 }
 
 /**
@@ -157,6 +158,7 @@ export function LabeledSlider({
   notches,
   displayValue,
   valueIcons,
+  disabled,
 }: LabeledSliderProps) {
   // Mirror value in local state so the slider thumb follows the user's
   // drag immediately. Without this, the controlled SliderField snaps back
@@ -190,6 +192,7 @@ export function LabeledSlider({
         max={max}
         step={step}
         notchTicksVisible={!!notches}
+        disabled={disabled}
         bottomSeparator="none"
         onChange={handleChange}
       />

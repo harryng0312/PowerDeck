@@ -11,6 +11,7 @@ import { TdpSection } from "./sections/Tdp";
 import { PlatformProfileSection } from "./sections/PlatformProfile";
 import { RogAllyThermalSection } from "./sections/RogAllyThermal";
 import { CpuSection } from "./sections/Cpu";
+import { FrameLimitSection } from "./sections/FrameLimit";
 import { GpuSection } from "./sections/Gpu";
 import { BatterySection } from "./sections/Battery";
 import { ControllerSection } from "./sections/Controller";
@@ -114,7 +115,12 @@ function Sections() {
       id: "gpu",
       label: "GPU",
       icon: <FaDesktop size={18} style={ICON_STYLE} />,
-      content: <GpuSection />,
+      content: (
+        <>
+          <FrameLimitSection />
+          <GpuSection />
+        </>
+      ),
     },
     ...(showCooling || showAllyFans || showFanLevels
       ? [

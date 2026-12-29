@@ -50,6 +50,8 @@ def _settings_dir() -> str:
 
 
 PPT_FIELDS = ("pptCustom", "fastPptOffset", "slowPptOffset")
+# Steam settings a profile remembers; only the frontend can write them.
+DISPLAY_FIELDS = ("frameLimit", "frameLimitOff", "refreshRate", "vrr")
 
 # Battery TDP as a share of the plugged-in TDP, when only one side is set.
 BATTERY_TDP_NUM, BATTERY_TDP_DEN = 2, 3
@@ -1153,6 +1155,29 @@ class Plugin:
     async def get_fan_status(self) -> Dict[str, Any]:
         """Temperature and RPM for the fan tab to poll."""
         return self.fan.status()
+
+    async def get_display_context(self) -> Dict[str, Any]:
+        """The active profile's Steam display settings, cheap enough to poll."""
+        with self._profile_lock:
+            profile_id = self.current_profile_id
+            settings = {key: getattr(self.current_profile, key) for key in DISPLAY_FIELDS}
+        return {
+            "profile_id": profile_id,
+            "ac_power": ac_mod.get_ac_power_status(),
+            "per_game": self.persistent.get("per_game_profiles_enabled", True),
+            "settings": settings,
+        }
+
+    async def record_display_settings(self, profile_id: str, values: Dict[str, Any]) -> bool:
+        """Keep what the user changed in Steam's menu. Refused if the profile
+        it was read for is no longer the active one."""
+        with self._profile_lock:
+            if profile_id != self.current_profile_id or not isinstance(values, dict):
+                return False
+            for key in DISPLAY_FIELDS:
+                if values.get(key) is not None:
+                    setattr(self.current_profile, key, values[key])
+            return self.profile_store.save(profile_id, self.current_profile)
 
     async def apply_settings(self, partial: Dict[str, Any]) -> bool:
         """Apply a partial set of fields. May also carry `target_profile_id`
