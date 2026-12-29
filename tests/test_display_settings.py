@@ -13,7 +13,10 @@ from powerdeck import plugin as plugin_module
 from powerdeck.plugin import Plugin
 from powerdeck.state import PowerProfile
 
-UNSET = {"frameLimit": None, "frameLimitOff": None, "refreshRate": None, "vrr": None}
+UNSET = {
+    "frameLimit": None, "frameLimitOff": None, "refreshRate": None, "vrr": None,
+    "frameLimitExternal": None, "frameLimitOffExternal": None, "vrrExternal": None,
+}
 
 
 class DisplaySettingsTest(unittest.IsolatedAsyncioTestCase):
@@ -44,10 +47,19 @@ class DisplaySettingsTest(unittest.IsolatedAsyncioTestCase):
         ok = await self.plugin.apply_settings(
             {"frameLimit": 60, "frameLimitOff": False, "refreshRate": 90, "vrr": True})
         self.assertTrue(ok)
-        wanted = {"frameLimit": 60, "frameLimitOff": False, "refreshRate": 90, "vrr": True}
+        wanted = {**UNSET, "frameLimit": 60, "frameLimitOff": False, "refreshRate": 90, "vrr": True}
         self.assertEqual(self.stored("00000000_ac"), wanted)
         self.assertEqual((await self.context())["settings"], wanted)
         self.assertEqual(self.stored("00000000_battery"), UNSET)
+
+    async def test_the_external_screen_is_kept_apart(self):
+        await self.plugin.apply_settings({"frameLimit": 60, "vrr": False})
+        await self.plugin.apply_settings({"frameLimitExternal": 30, "frameLimitOffExternal": False})
+        self.assertTrue(await self.plugin.record_display_settings("00000000_ac", {"vrrExternal": True}))
+        self.assertEqual(self.stored("00000000_ac"), {
+            **UNSET, "frameLimit": 60, "vrr": False,
+            "frameLimitExternal": 30, "frameLimitOffExternal": False, "vrrExternal": True,
+        })
 
     async def test_each_game_and_power_source_keeps_its_own(self):
         await self.plugin.apply_settings({"frameLimit": 40})

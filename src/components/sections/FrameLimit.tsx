@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { PanelSection, PanelSectionRow, ToggleField } from "@decky/ui";
 
+import { storedKey } from "../../display/keys";
 import { DisplayPanel, readPanel, steamDisplay } from "../../display/steam";
 import { useSettings } from "../../settings/SettingsProvider";
 import { DisplayKey, DisplayValues } from "../../types";
@@ -31,20 +32,26 @@ function frameRates(panel: DisplayPanel, vrr: boolean, current: number): number[
 }
 
 const NO_PANEL: DisplayPanel = {
-  maxRate: 120, refreshRates: [], internal: true, vrrCapable: true, vrrActive: false,
+  maxRate: 120, refreshRates: [], vrrCapable: true, vrrActive: false,
 };
 
 /** Steam's settings and screen, re-read while the section is on screen. */
 function useSteam() {
   const [values, setValues] = useState<DisplayValues>(() => steamDisplay().read());
   const [panel, setPanel] = useState<DisplayPanel | null>(null);
+  const [external, setExternal] = useState(
+    () => !!(window as any).settingsStore?.settings?.bDisplayIsExternal,
+  );
   useEffect(() => {
     let alive = true;
     const read = async () => {
       setValues(steamDisplay().read());
       try {
+        const onExternal = await steamDisplay().external();
         const next = await readPanel();
-        if (alive) setPanel(next);
+        if (!alive) return;
+        setExternal(onExternal);
+        setPanel(next);
       } catch {}
     };
     read();
@@ -54,13 +61,15 @@ function useSteam() {
       clearInterval(id);
     };
   }, []);
-  return { values, panel: panel ?? NO_PANEL };
+  return { values, external, panel: panel ?? NO_PANEL };
 }
 
 export function FrameLimitSection() {
   const { state, applySettings } = useSettings();
-  const { values, panel } = useSteam();
+  const { values, external, panel } = useSteam();
   const [draft, setDraft] = useState<DisplayValues>({});
+
+  useEffect(() => setDraft({}), [external]);
 
   useEffect(() => {
     if (!Object.keys(draft).length) return;
@@ -70,16 +79,20 @@ export function FrameLimitSection() {
 
   if (!state) return null;
   const hasLimit = values.frameLimit !== undefined;
-  const hasVrr = values.vrr !== undefined && (!panel.internal || panel.vrrCapable);
+  const hasVrr = values.vrr !== undefined && (external || panel.vrrCapable);
   if (!hasLimit && !hasVrr) return null;
 
   // What was just chosen here, else what Steam has, else what is saved.
   function shown<K extends DisplayKey>(key: K): NonNullable<DisplayValues[K]> | undefined {
-    return (draft[key] ?? values[key] ?? state!.current_profile[key] ?? undefined) as any;
+    const stored = storedKey(key, external);
+    const saved = stored ? state!.current_profile[stored] : undefined;
+    return (draft[key] ?? values[key] ?? saved ?? undefined) as any;
   }
   const change = (key: DisplayKey, value: number | boolean) => {
+    const stored = storedKey(key, external);
+    if (!stored) return;
     setDraft((prev) => ({ ...prev, [key]: value }));
-    applySettings({ [key]: value });
+    applySettings({ [stored]: value });
   };
 
   const off = !!shown("frameLimitOff");
@@ -88,7 +101,7 @@ export function FrameLimitSection() {
   const rates = frameRates(panel, vrr, limit);
   const paired = vrr ? undefined : refreshRateFor(limit, panel.refreshRates);
   const screenRates = [...panel.refreshRates].sort((a, b) => a - b);
-  const swapForRefresh = off && panel.internal && screenRates.length > 1;
+  const swapForRefresh = off && !external && screenRates.length > 1;
   const refresh = shown("refreshRate") || panel.maxRate;
   const refreshIndex = screenRates.reduce(
     (best, rate, i) => (Math.abs(rate - refresh) < Math.abs(screenRates[best] - refresh) ? i : best),
@@ -96,7 +109,7 @@ export function FrameLimitSection() {
   );
 
   return (
-    <PanelSection title="Frame Limit">
+    <PanelSection title={`Frame Limit (${external ? "external" : "built-in"} screen)`}>
       {hasLimit && !swapForRefresh && (
         <PanelSectionRow>
           <LabeledSlider

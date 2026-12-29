@@ -26,6 +26,10 @@ export interface PowerProfile {
   frameLimitOff?: boolean | null;
   refreshRate?: number | null;
   vrr?: boolean | null;
+  /** The same while an external screen is in use. */
+  frameLimitExternal?: number | null;
+  frameLimitOffExternal?: boolean | null;
+  vrrExternal?: boolean | null;
 }
 
 export type DisplayKey = "frameLimit" | "frameLimitOff" | "refreshRate" | "vrr";
@@ -37,7 +41,10 @@ export type DisplayValues = Partial<{
   vrr: boolean;
 }>;
 /** What a profile has saved. */
-export type DisplaySettings = Pick<PowerProfile, DisplayKey>;
+export type DisplaySettings = Pick<
+  PowerProfile,
+  DisplayKey | "frameLimitExternal" | "frameLimitOffExternal" | "vrrExternal"
+>;
 export interface DisplayContext {
   profile_id: string;
   ac_power: boolean;

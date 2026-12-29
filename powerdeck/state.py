@@ -56,6 +56,11 @@ class PowerProfile:
     frameLimitOff: Optional[bool] = None
     refreshRate: Optional[int] = None
     vrr: Optional[bool] = None
+    # The same while an external screen is in use. It has no refresh rate
+    # slider in Steam, so there is no refreshRate for it.
+    frameLimitExternal: Optional[int] = None
+    frameLimitOffExternal: Optional[bool] = None
+    vrrExternal: Optional[bool] = None
     lastUpdated: float = field(default_factory=time.time)
 
     def to_dict(self) -> Dict[str, Any]:

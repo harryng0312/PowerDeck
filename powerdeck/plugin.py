@@ -51,7 +51,10 @@ def _settings_dir() -> str:
 
 PPT_FIELDS = ("pptCustom", "fastPptOffset", "slowPptOffset")
 # Steam settings a profile remembers; only the frontend can write them.
-DISPLAY_FIELDS = ("frameLimit", "frameLimitOff", "refreshRate", "vrr")
+DISPLAY_FIELDS = (
+    "frameLimit", "frameLimitOff", "refreshRate", "vrr",
+    "frameLimitExternal", "frameLimitOffExternal", "vrrExternal",
+)
 
 # Battery TDP as a share of the plugged-in TDP, when only one side is set.
 BATTERY_TDP_NUM, BATTERY_TDP_DEN = 2, 3
