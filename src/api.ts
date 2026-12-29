@@ -15,6 +15,8 @@ export const setPerGameProfilesEnabled = callable<[enabled: boolean], boolean>("
 
 export const getFanStatus = callable<[], FanControlState>("get_fan_status");
 
+export const setFanCurve = callable<[percents: number[]], number[] | null>("set_fan_curve");
+
 export const setTdpRange = callable<[enabled: boolean, minWatts: number, maxWatts: number], boolean>("set_tdp_range");
 
 export const setControllerMode = callable<[mode: string], boolean>("set_controller_mode");

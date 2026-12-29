@@ -192,6 +192,9 @@ class PersistentSettings:
         # SMU limits as the BIOS left them this boot, before PowerDeck wrote
         # anything: {"boot_id", "stapm", "fast", "slow", "apu_slow", "tctl"}.
         "firmware_limits": None,
+        # Percents of the fan curve the user drew, shared by every profile.
+        # None means it has not been edited.
+        "fan_custom_curve": None,
     }
 
     def __init__(self, settings_dir: str):

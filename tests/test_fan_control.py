@@ -213,7 +213,7 @@ class LevelTests(unittest.TestCase):
     def test_levels_are_listed_quietest_first_after_auto(self):
         FakeHwmon(self)
         self.assertEqual(controller(self).status()["levels"],
-                         ["auto", "quiet", "default", "balanced", "cooling", "max"])
+                         ["auto", "quiet", "default", "balanced", "cooling", "max", "custom"])
 
     def test_recover_releases_a_fan_left_on_manual(self):
         hw = FakeHwmon(self)
@@ -295,6 +295,44 @@ def _run(coro):
         loop.close()
 
 
+class CustomCurveTests(unittest.TestCase):
+    def test_starts_as_a_copy_of_default(self):
+        FakeHwmon(self)
+        curves = controller(self).status()["curves"]
+        self.assertEqual(curves["custom"], curves["default"])
+
+    def test_an_edit_takes_effect_at_once_even_downwards(self):
+        hw = FakeHwmon(self, cpu=70)
+        c = controller(self)
+        c.set_level("custom")
+        self.assertEqual(hw.percent(), 60)
+        c.set_custom([20, 20, 30, 50, 80])
+        self.assertEqual(hw.percent(), 30, "no 10 s hold after an edit")
+
+    def test_the_fan_cannot_be_stopped_or_slow_down_as_it_gets_hotter(self):
+        FakeHwmon(self)
+        c = controller(self)
+        self.assertEqual(c.set_custom([0, 0, 0, 0, 0]), [20, 20, 30, 50, 80])
+        self.assertEqual(c.set_custom([90, 40, 50, 60, 85]), [90, 90, 90, 90, 90])
+        self.assertEqual(c.set_custom([25, 45.0, 65, 85, 250]), [25, 45, 65, 85, 100])
+        self.assertEqual(c.status()["custom_min"], [20, 20, 30, 50, 80])
+
+    def test_rejects_anything_but_five_numbers(self):
+        FakeHwmon(self)
+        c = controller(self)
+        before = c.status()["curves"]["custom"]
+        for bad in (None, [], [50, 60], "55555", [None] * 5, ["a"] * 5, [float("nan")] * 5):
+            self.assertIsNone(c.set_custom(bad), bad)
+        self.assertEqual(c.status()["curves"]["custom"], before)
+
+    def test_editing_it_leaves_other_levels_alone(self):
+        hw = FakeHwmon(self, cpu=70)
+        c = controller(self)
+        c.set_level("default")
+        c.set_custom([100] * 5)
+        self.assertEqual(hw.percent(), 60)
+
+
 class PluginTests(unittest.TestCase):
     def _plugin(self):
         p = Plugin()
@@ -302,6 +340,17 @@ class PluginTests(unittest.TestCase):
         p.current_profile_id = "00000000_ac"
         p.current_profile = PowerProfile()
         return p
+
+    def test_the_custom_curve_survives_a_restart(self):
+        hw = FakeHwmon(self, cpu=70)
+        first = self._plugin()
+        self.addCleanup(first.persistent.set, "fan_custom_curve", None)
+        self.assertEqual(_run(first.set_fan_curve([30, 50, 70, 90, 100])), [30, 50, 70, 90, 100])
+        self.assertIsNone(_run(first.set_fan_curve([1])))
+        second = self._plugin()
+        second.initialize()
+        _run(second.apply_settings({"fanLevel": "custom"}))
+        self.assertEqual(hw.percent(), 70)
 
     def test_new_and_old_profiles_start_on_the_default_curve(self):
         self.assertEqual(PowerProfile().fanLevel, "default")

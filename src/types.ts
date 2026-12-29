@@ -160,6 +160,8 @@ export interface FanControlState {
   levels: string[];
   /** [temperature, percent] points of each level. */
   curves: { [level: string]: [number, number][] };
+  /** Lowest percent allowed at each point of the custom curve. */
+  custom_min: number[];
   level: string;
   percent: number | null;
   temp: number | null;

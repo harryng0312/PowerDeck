@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { PanelSection, PanelSectionRow } from "@decky/ui";
-import { FaFire, FaFan, FaMicrochip, FaStar, FaThermometerHalf } from "react-icons/fa";
+import { FaFire, FaFan, FaMicrochip, FaSlidersH, FaStar, FaThermometerHalf } from "react-icons/fa";
 
-import { getFanStatus } from "../../api";
+import { getFanStatus, setFanCurve } from "../../api";
 import { useSettings } from "../../settings/SettingsProvider";
 import type { FanControlState } from "../../types";
+import { FanCurveEditor } from "../FanCurveEditor";
 import { COLORS, InfoRow, LabeledSlider, coolingIcon } from "../shared";
 
 const LEVEL_NAMES: { [level: string]: string } = {
@@ -14,6 +15,7 @@ const LEVEL_NAMES: { [level: string]: string } = {
   balanced: "Balanced",
   cooling: "Cooling",
   max: "Max",
+  custom: "Custom",
 };
 
 const LEVEL_ICONS: { [level: string]: string } = {
@@ -51,6 +53,19 @@ export function FanLevelSection() {
   const level = levels.includes(chosen) ? chosen : "auto";
   const curve = fan.curves[level];
 
+  const saveCurve = (percents: number[]) => {
+    // Show it now; the backend answers with the curve it will actually use.
+    const withCurve = (values: number[]) => (seen: FanControlState | null) => {
+      const base = seen ?? fan;
+      const points = base.curves.custom.map(([temp], i): [number, number] => [temp, values[i]]);
+      return { ...base, curves: { ...base.curves, custom: points } };
+    };
+    setLive(withCurve(percents));
+    setFanCurve(percents)
+      .then((used) => used && setLive(withCurve(used)))
+      .catch(() => {});
+  };
+
   return (
     <PanelSection title="Fan">
       <PanelSectionRow>
@@ -64,6 +79,7 @@ export function FanLevelSection() {
           valueIcons={levels.map((name) => {
             if (name === "default") return <FaStar />;
             if (name === "max") return <FaFire />;
+            if (name === "custom") return <FaSlidersH />;
             return coolingIcon(LEVEL_ICONS[name] ?? "auto");
           })}
           displayValue={LEVEL_NAMES[level] ?? level}
@@ -73,6 +89,17 @@ export function FanLevelSection() {
               ? curve.map(([temp, percent]) => `${temp}°:${percent}%`).join("  ")
               : "The device controls the fan"
           }
+        />
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <FanCurveEditor
+          key={level}
+          points={curve ?? []}
+          floors={fan.custom_min}
+          editable={level === "custom"}
+          temp={fan.temp}
+          rpm={fan.rpm}
+          onSave={saveCurve}
         />
       </PanelSectionRow>
       <PanelSectionRow>

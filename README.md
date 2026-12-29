@@ -44,9 +44,9 @@ PowerDeck running on the AYANEO Flip:
 
 ### CPU and Thermal Control
 - Thermal Design Power (TDP) adjustment within safe hardware limits
-- Fan levels on GPD handhelds with the `gpd-fan` driver: Auto (the device's own control), Quiet, Default, Balanced, Cooling, Max; per game and AC/battery, rising at once and falling after 10 s. **Default is active as soon as the plugin is installed**; Auto, or turning the plugin off, hands the fan back
+- Fan levels on GPD handhelds with the `gpd-fan` driver: Auto (the device's own control), Quiet, Default, Balanced, Cooling, Max, and Custom (a curve you draw on a graph, by touch or controller); the graph shows the temperature right now (green below 72 °C, amber below 80 °C, red from 80 °C) with the fan's RPM; per game and AC/battery, rising at once and falling after 10 s. **Default is active as soon as the plugin is installed**; Auto, or turning the plugin off, hands the fan back
 - Quick Access panel split into TDP, CPU, GPU, fan and "more" tabs (L1 / R1 to switch)
-- Optional per-profile sPPT / fPPT sliders that follow the TDP slider, up to 30% above it, on processors with measured burst ceilings
+- Optional per-profile sPPT / fPPT, set with two knobs on one slider that follows the TDP slider, up to 30% above it, on processors with measured burst ceilings
 - Power limits held to the maker's rating on listed devices (GPD Win 5: STAPM 80 W, PPT 85 W)
 - Optional TDP slider Min/Max range, saved for all profiles
 - A power source without its own TDP follows the other one (battery = 2/3 of plugged-in), or the BIOS limit when neither is set; moving its TDP or PPT slider ends that and keeps your values

@@ -15,7 +15,7 @@ import subprocess
 import threading
 import time
 import traceback
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import decky_plugin
 
@@ -150,6 +150,7 @@ class Plugin:
                     continue
 
         self.fan.recover()
+        self.fan.set_custom(self.persistent.get("fan_custom_curve"))
 
         # Read the BIOS limits before anything below writes over them.
         self._capture_firmware_limits()
@@ -1118,6 +1119,13 @@ class Plugin:
             "current_profile_id": self.current_profile_id,
             "current_profile": self.current_profile.to_dict(),
         }
+
+    async def set_fan_curve(self, percents: List[int]) -> Optional[List[int]]:
+        """Save the custom fan curve. Returns it as used, or None if refused."""
+        cleaned = self.fan.set_custom(percents)
+        if cleaned is not None:
+            self.persistent.set("fan_custom_curve", cleaned)
+        return cleaned
 
     async def get_fan_status(self) -> Dict[str, Any]:
         """Temperature and RPM for the fan tab to poll."""

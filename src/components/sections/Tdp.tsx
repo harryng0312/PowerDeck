@@ -1,6 +1,7 @@
 import { PanelSection, PanelSectionRow, ToggleField } from "@decky/ui";
 
 import { useSettings } from "../../settings/SettingsProvider";
+import { PptRangeSlider } from "../PptRangeSlider";
 import { LabeledSlider } from "../shared";
 
 interface TdpSectionProps {
@@ -38,44 +39,11 @@ export function TdpSection({ softMode = false }: TdpSectionProps) {
   const fastMax = ppt.fast_max ?? tdp;
   const slowMax = ppt.slow_max ?? tdp;
   // Offsets are stored, not watts, so both limits follow the TDP slider.
-  // sPPT can never exceed fPPT: whichever is dragged past pushes the other.
-  const setSlowPpt = (watts: number) =>
+  const setPpt = (changed: { slow?: number; fast?: number }) =>
     applySettings({
-      slowPptOffset: watts - tdp,
-      ...(watts > fast ? { fastPptOffset: watts - tdp } : {}),
+      ...(changed.slow != null ? { slowPptOffset: changed.slow - tdp } : {}),
+      ...(changed.fast != null ? { fastPptOffset: changed.fast - tdp } : {}),
     });
-  const setFastPpt = (watts: number) =>
-    applySettings({
-      fastPptOffset: watts - tdp,
-      ...(watts < slow ? { slowPptOffset: watts - tdp } : {}),
-    });
-  const pptSlider = (
-    label: string,
-    value: number,
-    ceiling: number,
-    onChange: (watts: number) => void
-  ) => (
-    <PanelSectionRow>
-      {tdp < ceiling ? (
-        <LabeledSlider
-          label={label}
-          value={value}
-          min={tdp}
-          max={ceiling}
-          step={1}
-          displayValue={`${value} Watts (+${value - tdp})`}
-          onChange={onChange}
-          description={`Range: ${tdp}-${ceiling}W`}
-        />
-      ) : (
-        // Nothing left to choose. Rendering a slider here would let a touch
-        // overwrite the stored offset with a meaningless one.
-        <div style={{ padding: "8px 0", fontSize: 12, color: "#aaa" }}>
-          {label}: {value} Watts (chip limit)
-        </div>
-      )}
-    </PanelSectionRow>
-  );
 
   return (
     <PanelSection title={softMode ? "TDP Control (Soft - Governor/EPP Mapping)" : "TDP Control"}>
@@ -140,10 +108,24 @@ export function TdpSection({ softMode = false }: TdpSectionProps) {
             />
           </PanelSectionRow>
           {pptCustom && (
-            <>
-              {pptSlider("sPPT (slow)", slow, slowMax, setSlowPpt)}
-              {pptSlider("fPPT (fast)", fast, fastMax, setFastPpt)}
-            </>
+            <PanelSectionRow>
+              {tdp < fastMax ? (
+                <PptRangeSlider
+                  slow={slow}
+                  fast={fast}
+                  min={tdp}
+                  slowMax={slowMax}
+                  fastMax={fastMax}
+                  onChange={setPpt}
+                />
+              ) : (
+                // Nothing left to choose. Rendering a slider here would let a
+                // touch overwrite the stored offsets with meaningless ones.
+                <div style={{ padding: "8px 0", fontSize: 12, color: "#aaa" }}>
+                  sPPT: {slow} Watts, fPPT: {fast} Watts (chip limit)
+                </div>
+              )}
+            </PanelSectionRow>
           )}
         </>
       )}

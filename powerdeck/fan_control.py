@@ -14,12 +14,13 @@ from __future__ import annotations
 
 import glob
 import json
+import math
 import os
 import signal
 import subprocess
 import threading
 import time
-from typing import Any, Callable, Deque, Dict, NamedTuple, Optional, Tuple
+from typing import Any, Callable, Deque, Dict, List, NamedTuple, Optional, Tuple
 from collections import deque
 
 import decky_plugin
@@ -29,7 +30,12 @@ from .hardware import gpd_fan
 
 CURVE_DIR = os.path.join(os.path.dirname(__file__), "data", "fan_curves")
 AUTO = "auto"
-LEVELS = (AUTO, "quiet", "default", "balanced", "cooling", "max")
+CUSTOM = "custom"
+LEVELS = (AUTO, "quiet", "default", "balanced", "cooling", "max", CUSTOM)
+# The curve the user draws: fixed temperatures, one percent for each. The
+# floors keep it from stopping the fan on a hot chip.
+CUSTOM_TEMPS = (45, 60, 70, 80, 90)
+CUSTOM_MIN = (20, 20, 30, 50, 80)
 # Full speed from here up, whatever a curve file says.
 SAFETY_TEMP_C = 88
 TICK_S = 2
@@ -107,6 +113,23 @@ def stop_watchdog(proc: subprocess.Popen) -> None:
         proc.kill()
 
 
+def clean_custom(percents) -> Optional[List[int]]:
+    """A usable custom curve out of `percents`, or None if it is not one.
+
+    Each point is held between its floor and 100, and never below the point
+    before it: a fan must not slow down as the chip gets hotter.
+    """
+    if not isinstance(percents, (list, tuple)) or len(percents) != len(CUSTOM_TEMPS):
+        return None
+    cleaned: List[int] = []
+    for value, floor in zip(percents, CUSTOM_MIN):
+        if not isinstance(value, (int, float)) or not math.isfinite(value):
+            return None
+        previous = cleaned[-1] if cleaned else 0
+        cleaned.append(max(previous, floor, min(100, int(round(value)))))
+    return cleaned
+
+
 class FanController:
     def __init__(self, clock: Callable[[], float] = time.monotonic,
                  watchdog: bool = True, beat_path: Optional[str] = None) -> None:
@@ -119,6 +142,12 @@ class FanController:
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
         self._curves = load_curves()
+        base = self._curves.get("default")
+        if base:
+            # Until the user draws one, custom is a copy of default.
+            self._curves[CUSTOM] = Curve(
+                tuple((t, interpolate(base.points, t)) for t in CUSTOM_TEMPS),
+                base.fall_delay_s)
         self._recent: Deque[Tuple[float, int]] = deque()
         self._controlling = False
         self.level = AUTO
@@ -139,6 +168,20 @@ class FanController:
                 self._recent.clear()
             self.tick()
             return level == AUTO or gpd_fan.is_available()
+
+    def set_custom(self, percents) -> Optional[List[int]]:
+        """Replace the custom curve. Returns the curve as it will be used."""
+        cleaned = clean_custom(percents)
+        with self._lock:
+            if cleaned is None or CUSTOM not in self._curves:
+                return None
+            self._curves[CUSTOM] = self._curves[CUSTOM]._replace(
+                points=tuple(zip(CUSTOM_TEMPS, cleaned)))
+            if self.level == CUSTOM:
+                # An edit shows at once; the fall delay is for temperature.
+                self._recent.clear()
+                self.tick()
+            return cleaned
 
     def tick(self) -> None:
         """Bring the fan to what the level asks for right now."""
@@ -234,6 +277,7 @@ class FanController:
             "available": available,
             "levels": [name for name in LEVELS if name == AUTO or name in self._curves],
             "curves": {name: list(map(list, c.points)) for name, c in self._curves.items()},
+            "custom_min": list(CUSTOM_MIN),
             "level": self.level,
             "percent": self.percent,
             "temp": gpd_fan.read_temp() if available else None,
