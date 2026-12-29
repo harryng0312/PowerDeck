@@ -37,8 +37,6 @@ class PowerProfile:
     cpuCores: int = 8
     governor: str = "schedutil"
     fanProfile: str = "moderate"
-    # gpd-fan level (see fan_control): "auto" or the name of a curve file.
-    fanLevel: str = "default"
     smt: bool = True
     epp: str = "balance_performance"
     gpuMode: str = "auto"
@@ -192,6 +190,9 @@ class PersistentSettings:
         # SMU limits as the BIOS left them this boot, before PowerDeck wrote
         # anything: {"boot_id", "stapm", "fast", "slow", "apu_slow", "tctl"}.
         "firmware_limits": None,
+        # gpd-fan level (see fan_control), one for every game and power
+        # source. None means it has not been chosen.
+        "fan_level": None,
         # Percents of the fan curve the user drew, shared by every profile.
         # None means it has not been edited.
         "fan_custom_curve": None,

@@ -64,12 +64,15 @@ export function PptRangeSlider({ slow, fast, min, slowMax, fastMax, onChange }: 
 
   const onDirection = (evt: GamepadEvent) => {
     const button = evt.detail.button;
-    if (button !== GamepadButton.DIR_LEFT && button !== GamepadButton.DIR_RIGHT) return;
+    // Steam takes the press as used unless the handler returns exactly false,
+    // so without it up and down could never leave the bar.
+    if (button !== GamepadButton.DIR_LEFT && button !== GamepadButton.DIR_RIGHT) return false;
     evt.preventDefault();
     evt.stopPropagation();
     const from = current.current;
     move(active, from[active] + (button === GamepadButton.DIR_RIGHT ? 1 : -1));
     save(from);
+    return true;
   };
 
   const switchKnob = () => {

@@ -9,6 +9,7 @@ profile merge path.
 
 from __future__ import annotations
 
+import pwd
 import re
 import signal
 import subprocess
@@ -19,7 +20,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import decky_plugin
 
-from . import capabilities, fan_control, updates
+from . import capabilities, desktop_socket, fan_control, updates
 from ._env import clean_env
 from .device_controllers import rog_ally
 from . import controller_emulation
@@ -67,6 +68,7 @@ class Plugin:
         self.current_profile: PowerProfile = PowerProfile()
 
         self.fan = fan_control.FanController()
+        self._desktop_server = None
 
         # Backend game monitor state
         self._game_monitor_thread: Optional[threading.Thread] = None
@@ -151,6 +153,8 @@ class Plugin:
 
         self.fan.recover()
         self.fan.set_custom(self.persistent.get("fan_custom_curve"))
+        level = self.persistent.get("fan_level")
+        self.fan.set_level(level if level in fan_control.LEVELS else "default")
 
         # Read the BIOS limits before anything below writes over them.
         self._capture_firmware_limits()
@@ -192,8 +196,23 @@ class Plugin:
         self._game_monitor_thread.start()
         self.fan.start()
         decky_plugin.logger.info("Backend game monitor thread started")
+        await self._open_desktop_socket()
+
+    DESKTOP_SOCKET = desktop_socket.SOCKET_PATH
+
+    async def _open_desktop_socket(self) -> None:
+        """Let the Desktop Mode app in. The plugin works without it."""
+        try:
+            account = pwd.getpwnam(decky_plugin.DECKY_USER)
+            self._desktop_server = await desktop_socket.serve(
+                self, self.DESKTOP_SOCKET, account.pw_uid, account.pw_gid)
+        except Exception as exc:
+            decky_plugin.logger.warning(f"Desktop app socket not opened: {exc}")
 
     async def _unload(self) -> None:
+        if self._desktop_server is not None:
+            await desktop_socket.close(self._desktop_server, self.DESKTOP_SOCKET)
+            self._desktop_server = None
         self._game_monitor_stop.set()
         if self._game_monitor_thread is not None:
             # Wait up to 3× the poll interval for a clean exit so
@@ -682,7 +701,6 @@ class Plugin:
         self._apply_field("governor", profile.governor)
         self._apply_field("epp", profile.epp)
         self._apply_field("fanProfile", profile.fanProfile)
-        self._apply_field("fanLevel", profile.fanLevel)
         # GPU
         self._apply_field("gpuMode", profile.gpuMode)
         if profile.gpuMode == "range":
@@ -728,8 +746,6 @@ class Plugin:
             return cpu_mod.set_epp  # auto-selects best governor for swap
         if key == "fanProfile":
             return fan_mod.set_profile
-        if key == "fanLevel":
-            return self.fan.set_level
         if key == "gpuMode":
             return gpu_mod.set_mode
         if key == "gpuFreqMin":
@@ -1119,6 +1135,13 @@ class Plugin:
             "current_profile_id": self.current_profile_id,
             "current_profile": self.current_profile.to_dict(),
         }
+
+    async def set_fan_level(self, level: str) -> bool:
+        """Choose the fan level for every game and power source."""
+        if not self.fan.set_level(level):
+            return False
+        self.persistent.set("fan_level", level)
+        return True
 
     async def set_fan_curve(self, percents: List[int]) -> Optional[List[int]]:
         """Save the custom fan curve. Returns it as used, or None if refused."""

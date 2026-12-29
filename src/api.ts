@@ -11,6 +11,7 @@ export const getState = callable<[], BackendState>("get_state");
 
 export const applySettings = callable<[partial: any], boolean>("apply_settings");
 
+export const setFanLevel = callable<[level: string], boolean>("set_fan_level");
 export const setPerGameProfilesEnabled = callable<[enabled: boolean], boolean>("set_per_game_profiles_enabled");
 
 export const getFanStatus = callable<[], FanControlState>("get_fan_status");

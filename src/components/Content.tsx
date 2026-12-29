@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { ReactNode, useRef, useState } from "react";
 import { DialogButton, Focusable, GamepadButton, PanelSection, PanelSectionRow } from "@decky/ui";
 import { FaBolt, FaDesktop, FaFan, FaLayerGroup, FaMicrochip } from "react-icons/fa";
 
@@ -183,10 +183,12 @@ function Sections() {
   );
 }
 
-export function Content() {
+// `children` run inside the provider; the desktop app adds its refresh there.
+export function Content({ children }: { children?: ReactNode }) {
   return (
     <SettingsProvider>
       <Sections />
+      {children}
     </SettingsProvider>
   );
 }

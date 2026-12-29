@@ -337,6 +337,7 @@ class PluginTests(unittest.TestCase):
     def _plugin(self):
         p = Plugin()
         p.fan = controller(self)
+        self.addCleanup(p.persistent.set, "fan_level", None)
         p.current_profile_id = "00000000_ac"
         p.current_profile = PowerProfile()
         return p
@@ -349,57 +350,68 @@ class PluginTests(unittest.TestCase):
         self.assertIsNone(_run(first.set_fan_curve([1])))
         second = self._plugin()
         second.initialize()
-        _run(second.apply_settings({"fanLevel": "custom"}))
+        _run(second.set_fan_level("custom"))
         self.assertEqual(hw.percent(), 70)
 
-    def test_new_and_old_profiles_start_on_the_default_curve(self):
-        self.assertEqual(PowerProfile().fanLevel, "default")
-        p = self._plugin()
-        path = Path(p.profile_store._path("old_ac"))
-        path.write_text('{"tdp": 20, "fanProfile": "quiet", "fanMode": "auto"}')
-        self.assertEqual(p.profile_store.load("old_ac").fanLevel, "default")
-
-    def test_loading_a_profile_applies_the_default_curve(self):
+    def test_a_fresh_install_starts_on_the_default_curve(self):
         hw = FakeHwmon(self, cpu=60)
         p = self._plugin()
-        p._apply_profile_full(p.current_profile)
+        p.initialize()
         self.assertEqual((hw.read("pwm1_enable"), hw.percent()), ("1", 40))
 
-    def test_auto_is_remembered(self):
-        hw = FakeHwmon(self, cpu=60)
+    def test_the_level_is_not_part_of_a_profile(self):
         p = self._plugin()
-        p._apply_profile_full(p.current_profile)
-        self.assertTrue(_run(p.apply_settings({"fanLevel": "auto"})))
-        self.assertEqual(hw.read("pwm1_enable"), "2")
-        self.assertEqual(p.profile_store.load("00000000_ac").fanLevel, "auto")
+        self.assertNotIn("fanLevel", PowerProfile().to_dict())
+        # A file written by an earlier test build still loads.
+        path = Path(p.profile_store._path("old_ac"))
+        path.write_text('{"tdp": 20, "fanLevel": "max"}')
+        self.assertEqual(p.profile_store.load("old_ac").tdp, 20)
 
-    def test_choosing_a_level_applies_and_saves_it(self):
+    def test_the_level_stays_across_games_and_power_sources(self):
         hw = FakeHwmon(self, cpu=60)
         p = self._plugin()
-        self.assertTrue(_run(p.apply_settings({"fanLevel": "cooling"})))
+        self.assertTrue(_run(p.set_fan_level("cooling")))
+        for profile_id in ("00000000_battery", "1234_battery", "1234_ac", "00000000_ac"):
+            p.switch_active_profile(profile_id)
+            self.assertEqual((p.fan.level, hw.percent()), ("cooling", 60), profile_id)
+
+    def test_a_level_chosen_in_a_game_holds_after_it_closes(self):
+        hw = FakeHwmon(self, cpu=60)
+        p = self._plugin()
+        p.switch_active_profile("1234_ac")
+        self.assertTrue(_run(p.set_fan_level("auto")))
+        p.switch_active_profile("00000000_ac")
+        self.assertEqual(hw.read("pwm1_enable"), "2")
+
+    def test_the_level_survives_a_restart(self):
+        hw = FakeHwmon(self, cpu=60)
+        first = self._plugin()
+        self.assertTrue(_run(first.set_fan_level("cooling")))
+        _run(first._unload())
+        self.assertEqual(hw.read("pwm1_enable"), "2")
+        second = self._plugin()
+        second.initialize()
         self.assertEqual(hw.percent(), 60)
-        self.assertEqual(p.profile_store.load("00000000_ac").fanLevel, "cooling")
 
-    def test_switching_to_a_device_profile_releases_the_fan(self):
+    def test_a_stored_level_that_does_not_exist_falls_back_to_default(self):
         hw = FakeHwmon(self, cpu=60)
         p = self._plugin()
-        p.profile_store.save("00000000_battery", PowerProfile(fanLevel="auto"))
-        _run(p.apply_settings({"fanLevel": "cooling"}))
-        p.switch_active_profile("00000000_battery")
-        self.assertEqual(hw.read("pwm1_enable"), "2")
+        p.persistent.set("fan_level", "turbo")
+        p.initialize()
+        self.assertEqual((p.fan.level, hw.percent()), ("default", 40))
 
     def test_unload_releases_the_fan(self):
         hw = FakeHwmon(self, cpu=60)
         p = self._plugin()
-        _run(p.apply_settings({"fanLevel": "max"}))
+        _run(p.set_fan_level("max"))
         _run(p._unload())
         self.assertEqual(hw.read("pwm1_enable"), "2")
 
     def test_rejected_on_a_machine_without_the_driver(self):
         FakeHwmon(self, fan=False)
         p = self._plugin()
-        self.assertFalse(_run(p.apply_settings({"fanLevel": "quiet"})))
-        self.assertEqual(p.current_profile.fanLevel, "default")
+        self.assertFalse(_run(p.set_fan_level("quiet")))
+        self.assertIsNone(p.persistent.get("fan_level"))
 
     def test_state_reports_the_fan(self):
         FakeHwmon(self, cpu=60)

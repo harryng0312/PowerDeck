@@ -1,7 +1,6 @@
 export interface PowerProfile {
   tdp: number | null;
   /** gpd-fan level; "auto" leaves the fan to the device. */
-  fanLevel?: string;
   pptCustom?: boolean;
   fastPptOffset?: number | null;
   slowPptOffset?: number | null;

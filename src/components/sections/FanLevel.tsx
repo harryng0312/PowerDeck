@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { PanelSection, PanelSectionRow } from "@decky/ui";
 import { FaFire, FaFan, FaMicrochip, FaSlidersH, FaStar, FaThermometerHalf } from "react-icons/fa";
 
-import { getFanStatus, setFanCurve } from "../../api";
+import { getFanStatus, setFanCurve, setFanLevel } from "../../api";
 import { useSettings } from "../../settings/SettingsProvider";
 import type { FanControlState } from "../../types";
 import { FanCurveEditor } from "../FanCurveEditor";
@@ -28,7 +28,7 @@ const LEVEL_ICONS: { [level: string]: string } = {
 const POLL_MS = 2000;
 
 export function FanLevelSection() {
-  const { state, applySettings } = useSettings();
+  const { state } = useSettings();
   const [live, setLive] = useState<FanControlState | null>(null);
 
   useEffect(() => {
@@ -49,9 +49,17 @@ export function FanLevelSection() {
 
   const fan = live ?? state.capabilities.fan_control;
   const levels = fan.levels;
-  const chosen = state.current_profile.fanLevel ?? "default";
-  const level = levels.includes(chosen) ? chosen : "auto";
+  const level = levels.includes(fan.level) ? fan.level : "auto";
   const curve = fan.curves[level];
+
+  // One level for every game and power source, so it is not saved in a profile.
+  const chooseLevel = (next: string) => {
+    setLive((seen) => ({ ...(seen ?? fan), level: next }));
+    setFanLevel(next)
+      .then(() => getFanStatus())
+      .then(setLive)
+      .catch(() => {});
+  };
 
   const saveCurve = (percents: number[]) => {
     // Show it now; the backend answers with the curve it will actually use.
@@ -83,7 +91,7 @@ export function FanLevelSection() {
             return coolingIcon(LEVEL_ICONS[name] ?? "auto");
           })}
           displayValue={LEVEL_NAMES[level] ?? level}
-          onChange={(v) => applySettings({ fanLevel: levels[v] })}
+          onChange={(v) => chooseLevel(levels[v])}
           description={
             curve
               ? curve.map(([temp, percent]) => `${temp}°:${percent}%`).join("  ")
