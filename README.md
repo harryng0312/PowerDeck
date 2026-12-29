@@ -14,10 +14,21 @@ To control PowerDeck from the desktop with a mouse or touch, install
 [PowerDeck Desktop](https://github.com/harryng0312/PowerDeckDesktop) as well.
 It is a window for this plugin, so the plugin must be installed and running.
 
-The app needs the build from the
-[`develop` branch of this repository](https://github.com/harryng0312/PowerDeck/tree/develop).
+Downloads:
+
+- Plugin: [PowerDeck_ppt_fan.zip](https://github.com/harryng0312/PowerDeck/releases/latest/download/PowerDeck_ppt_fan.zip).
+  Install it with Decky's "Install Plugin from ZIP File".
+- Desktop app (Linux x86_64): [PowerDeck_desktop.tar.gz](https://github.com/harryng0312/PowerDeckDesktop/releases/latest/download/PowerDeck_desktop.tar.gz).
+  Then run:
+
+  ```bash
+  tar -xzf PowerDeck_desktop.tar.gz
+  bash PowerDeckDesktop/install.sh
+  ```
+
 The `fewtarius/PowerDeck` releases used under [Installation](#installation) do
-not include Desktop Mode support. To build the plugin:
+not include Desktop Mode support. To build the plugin yourself from the
+[`develop` branch](https://github.com/harryng0312/PowerDeck/tree/develop):
 
 ```bash
 git clone -b develop https://github.com/harryng0312/PowerDeck.git
