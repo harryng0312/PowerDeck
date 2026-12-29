@@ -99,6 +99,7 @@ PowerDeck running on the AYANEO Flip:
 
 ### Steam Frame Limit and VRR
 - Frame Limit, Disable Frame Limit (with its Refresh Rate slider) and Enable VRR in the GPU tab, the same Steam settings as in the Quick Access menu
+- The slider's steps follow that menu: with VRR, every number from 12 to the screen's maximum; without VRR, only the numbers that divide it (12, 15, 20, 24, 30, 40, 60, 120 at 120 Hz). These are the rules for a screen with a fixed refresh rate, such as the GPD Win 5's; Steam's own list is used when the plugin can read it
 - Saved per profile (each game, on AC and on battery), with separate values for the built-in screen and an external screen, and applied by the plugin when the profile changes, even with the menu closed; a change made in Steam's own menu is saved to the active profile
 - A profile with nothing saved leaves Steam's value alone. Gaming Mode only: the Desktop Mode window does not show these
 

@@ -91,6 +91,8 @@ export interface DisplayPanel {
   refreshRates: number[];
   /** Steam's own frame limit choices; empty if it could not be asked. */
   frameRates: number[];
+  /** Whether Steam's own source says the refresh rate can be changed. */
+  refreshSwitching: boolean;
   vrrCapable: boolean;
   vrrActive: boolean;
   /** What the two sources said, for the plugin's log. */
@@ -99,7 +101,8 @@ export interface DisplayPanel {
 
 /** The screen in use, or null if Steam has not said. */
 export async function readPanel(win: any = window): Promise<DisplayPanel | null> {
-  const screen = (await gamescopeState())?.active_display_info ?? null;
+  const service = await gamescopeState();
+  const screen = service?.active_display_info ?? null;
   const display = primaryDisplay(await displayState(win)) ?? null;
   if (!screen && !display) return null;
   // Gamescope first: the display manager can report fewer rates than Steam's
@@ -108,11 +111,13 @@ export async function readPanel(win: any = window): Promise<DisplayPanel | null>
     screen?.supported_refresh_rates ?? display?.supported_refresh_rates ?? [];
   const frameRates: number[] = screen?.supported_frame_rates ?? [];
   return {
+    // Rounded: a 119.88 Hz screen is offered as 120.
     maxRate: frameRates.length
       ? Math.max(...frameRates)
-      : Math.max(display?.refresh_rate_max ?? 0, ...refreshRates) || 120,
+      : Math.round(Math.max(display?.refresh_rate_max ?? 0, ...refreshRates)) || 120,
     refreshRates,
     frameRates,
+    refreshSwitching: !!service?.is_refresh_rate_switching_supported,
     vrrCapable: !!(display ?? screen).is_vrr_capable,
     vrrActive: !!display?.is_vrr_output_active,
     reported: {

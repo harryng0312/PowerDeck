@@ -8,7 +8,7 @@ import { useSettings } from "../../settings/SettingsProvider";
 import { DisplayKey, DisplayValues, PanelRefresh } from "../../types";
 import { LabeledSlider } from "../shared";
 
-const MIN_FPS = 10;
+const MIN_FPS = 12;
 const REFRESH_MS = 1000;
 // How long a change made here is shown before Steam has reported it.
 const DRAFT_MS = 3000;
@@ -27,34 +27,27 @@ const range = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
 // Steam's own list where it gave one; with VRR, every rate between its ends.
-// Without a list, the rates the screen can pace.
-function frameRates(panel: DisplayPanel, vrr: boolean, current: number): number[] {
-  let offered = panel.frameRates;
-  if (!offered.length) {
-    const all = range(MIN_FPS, panel.maxRate);
-    offered = vrr || !panel.refreshRates.length
-      ? all
-      : all.filter((fps) => refreshRateFor(fps, panel.refreshRates) !== undefined);
-  } else if (vrr) {
-    offered = range(offered[0], offered[offered.length - 1]);
-  }
-  return offered.includes(current) ? offered : [...offered, current].sort((a, b) => a - b);
+// Without a list, what Steam's menu offers on a screen with one refresh rate:
+// the numbers that divide it, or with VRR all of them.
+function frameRates(panel: DisplayPanel, vrr: boolean): number[] {
+  const offered = panel.frameRates;
+  if (offered.length) return vrr ? range(offered[0], offered[offered.length - 1]) : offered;
+  const all = range(MIN_FPS, panel.maxRate);
+  return vrr ? all : all.filter((fps) => panel.maxRate % fps === 0);
 }
 
 const NO_PANEL: DisplayPanel = {
-  maxRate: 120, refreshRates: [], frameRates: [], vrrCapable: true, vrrActive: false,
+  maxRate: 120, refreshRates: [], frameRates: [], refreshSwitching: false,
+  vrrCapable: true, vrrActive: false,
   reported: { gamescope: null, displayManager: null },
 };
 
 // The screen's own maximum, where Steam reports less than it can do and gave no
-// list of its own. Its other rates cannot be trusted then either.
+// list of its own.
 function withPanel(panel: DisplayPanel, hardware: PanelRefresh | null): DisplayPanel {
   if (!hardware || panel.frameRates.length) return panel;
   if (panel.refreshRates.length && hardware.max <= panel.maxRate) return panel;
-  const refreshRates = hardware.min
-    ? range(hardware.min, hardware.max)
-    : [...new Set([...panel.refreshRates, hardware.max])];
-  return { ...panel, maxRate: hardware.max, refreshRates };
+  return { ...panel, maxRate: hardware.max };
 }
 
 // Temporary: shows on the device which source the slider was built from.
@@ -147,10 +140,16 @@ export function FrameLimitSection() {
   const vrr = panel.vrrCapable && !!shown("vrr");
   // Steam can still hold a limit set on a faster screen.
   const limit = Math.min(shown("frameLimit") || panel.maxRate, panel.maxRate);
-  const rates = frameRates(panel, vrr, limit);
-  const paired = vrr ? undefined : refreshRateFor(limit, panel.refreshRates);
+  const rates = frameRates(panel, vrr);
+  // As Steam's slider does: locked, it sits at the top; holding a number that is
+  // not one of its notches, on the first.
+  const index = off ? rates.length - 1 : Math.max(rates.indexOf(limit), 0);
+  const fps = rates[index];
+  const paired = vrr
+    ? undefined
+    : panel.frameRates.length ? refreshRateFor(fps, panel.refreshRates) : panel.maxRate;
   const screenRates = [...panel.refreshRates].sort((a, b) => a - b);
-  const swapForRefresh = off && !external && screenRates.length > 1;
+  const swapForRefresh = off && !external && panel.refreshSwitching && screenRates.length > 1;
   const refresh = shown("refreshRate") || panel.maxRate;
   const refreshIndex = screenRates.reduce(
     (best, rate, i) => (Math.abs(rate - refresh) < Math.abs(screenRates[best] - refresh) ? i : best),
@@ -163,11 +162,11 @@ export function FrameLimitSection() {
         <PanelSectionRow>
           <LabeledSlider
             label="Frame Limit"
-            value={off ? rates.length - 1 : rates.indexOf(limit)}
+            value={index}
             min={0}
             max={rates.length - 1}
             disabled={off}
-            displayValue={off ? "Off" : paired ? `${limit} FPS (${paired} Hz)` : `${limit} FPS`}
+            displayValue={paired ? `${fps} FPS (${paired} Hz)` : `${fps} FPS`}
             onChange={(i) => change("frameLimit", rates[i])}
           />
         </PanelSectionRow>
