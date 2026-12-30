@@ -70,23 +70,61 @@ def is_strix_halo() -> bool:
 
 
 class PowerCap(NamedTuple):
-    stapm: int  # sustained limit
-    ppt: int    # fast and slow limits
+    stapm: int  # sustained limit (SPL, PL1)
+    ppt: int    # fast limit (FPPT), and the package limit
+    slow: Optional[int] = None  # slow limit (SPPT, PL2) when lower than ppt
+
+    @property
+    def slow_limit(self) -> int:
+        return self.slow or self.ppt
 
 
-# Highest wattage a device's maker rates it for, by DMI (vendor, product).
-# No limit PowerDeck writes may exceed it, whatever the chip itself allows.
+# Highest wattage a machine is run at, by DMI (vendor, name). No limit PowerDeck
+# writes may exceed it, whatever the chip itself allows. The Win 5 row is from
+# its BIOS; the others are what community tools use (hhd's adjustor), not a
+# maker's specification.
 DEVICE_POWER_CAPS = {
-    ("GPD", "G1618-05"): PowerCap(stapm=80, ppt=85),  # GPD Win 5, per its BIOS
+    ("GPD", "G1618-05"): PowerCap(stapm=80, ppt=85),  # GPD Win 5
+    ("LENOVO", "83E1"): PowerCap(stapm=30, ppt=41, slow=32),  # Legion Go
+    ("LENOVO", "83N0"): PowerCap(stapm=35, ppt=45, slow=37),  # Legion Go 2
+    ("LENOVO", "83N1"): PowerCap(stapm=35, ppt=45, slow=37),
 }
+
+# Machines whose product name is not a stable model code, by DMI board name.
+ASUS_VENDOR = "ASUSTeK COMPUTER INC."
+MSI_VENDOR = "Micro-Star"
+BOARD_POWER_CAPS = {
+    (ASUS_VENDOR, "RC72LA"): PowerCap(stapm=30, ppt=35),  # ROG Ally X
+    (MSI_VENDOR, "MS-1T8K"): PowerCap(stapm=35, ppt=48, slow=40),  # Claw A8 (the AMD Claw)
+}
+
+# OneXPlayer has many models; these families with an AMD chip share a limit.
+# The APEX and X2Mini run far higher and are left out.
+ONEXPLAYER_VENDOR = "ONE-NETBOOK"
+ONEXPLAYER_FAMILIES = ("ONEXPLAYER F1", "ONEXPLAYER 2", "ONEXPLAYER X1", "ONEXPLAYER G1 A")
+ONEXPLAYER_CAP = PowerCap(stapm=30, ppt=41, slow=32)
+
+
+def cpu_is_amd() -> bool:
+    return "AuthenticAMD" in read_sysfs("/proc/cpuinfo")
 
 
 def device_power_cap() -> Optional[PowerCap]:
-    """The maker's ceilings for this machine, or None when none are listed."""
-    return DEVICE_POWER_CAPS.get((
-        read_sysfs("/sys/class/dmi/id/sys_vendor"),
-        read_sysfs("/sys/class/dmi/id/product_name"),
-    ))
+    """The ceilings for this machine, or None when none are listed."""
+    vendor = read_sysfs("/sys/class/dmi/id/sys_vendor")
+    product = read_sysfs("/sys/class/dmi/id/product_name")
+    cap = DEVICE_POWER_CAPS.get((vendor, product))
+    if cap:
+        return cap
+    if vendor.startswith(MSI_VENDOR):
+        vendor = MSI_VENDOR
+    cap = BOARD_POWER_CAPS.get((vendor, read_sysfs("/sys/class/dmi/id/board_name")))
+    if cap:
+        return cap
+    if (vendor.startswith(ONEXPLAYER_VENDOR) and product.startswith(ONEXPLAYER_FAMILIES)
+            and cpu_is_amd()):
+        return ONEXPLAYER_CAP
+    return None
 
 
 # Highest the fast/slow PPT windows may sit above STAPM.
@@ -209,9 +247,9 @@ def set_tdp_native(
         ppt_mw = cap.ppt * 1000
         stapm_limit = min(stapm_limit, cap.stapm * 1000)
         fast_limit = min(fast_limit, ppt_mw)
-        sustained_limit = min(sustained_limit, ppt_mw)
+        sustained_limit = min(sustained_limit, cap.slow_limit * 1000)
         if apu_slow_limit is not None:
-            apu_slow_limit = min(apu_slow_limit, ppt_mw)
+            apu_slow_limit = min(apu_slow_limit, cap.slow_limit * 1000)
 
     cmd = [
         path,

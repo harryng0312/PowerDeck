@@ -100,6 +100,11 @@ class Plugin:
         self._cpu_disagree_count = 0
         self._cpu_give_up_logged = False
 
+    @property
+    def _locked(self) -> bool:
+        """This machine is not supported as it is: change nothing, only say why."""
+        return bool(self.capabilities and self.capabilities.locked)
+
     # ── lifecycle ────────────────────────────────────────────────────
 
     def initialize(self) -> None:
@@ -129,6 +134,13 @@ class Plugin:
         elif self._snap_profile_to_hardware(profile):
             self.profile_store.save(self.current_profile_id, profile)
         self.current_profile = profile
+
+        if self._locked:
+            decky_plugin.logger.warning(
+                f"PowerDeck is locked: {self.capabilities.locked}")
+            self.fan.recover()
+            self.fan.set_level(fan_control.AUTO)
+            return
 
         # NOTE: We do NOT migrate or override the user's pstateMode here.
         # A profile saved with pstateMode="guided" stays guided — the
@@ -197,12 +209,13 @@ class Plugin:
         # survives even if there are no RPC calls to keep the asyncio
         # event loop active.
         self._game_monitor_stop.clear()
-        self._game_monitor_thread = threading.Thread(
-            target=self._game_monitor, daemon=True, name="GameMonitor"
-        )
-        self._game_monitor_thread.start()
-        self.fan.start()
-        decky_plugin.logger.info("Backend game monitor thread started")
+        if not self._locked:
+            self._game_monitor_thread = threading.Thread(
+                target=self._game_monitor, daemon=True, name="GameMonitor"
+            )
+            self._game_monitor_thread.start()
+            self.fan.start()
+            decky_plugin.logger.info("Backend game monitor thread started")
         await self._open_desktop_socket()
 
     DESKTOP_SOCKET = desktop_socket.SOCKET_PATH
@@ -468,7 +481,7 @@ class Plugin:
             live.get(name, 0) > ceiling + self.TDP_TOLERANCE_W
             for name, ceiling in (("STAPM LIMIT", cap.stapm),
                                   ("PPT LIMIT FAST", cap.ppt),
-                                  ("PPT LIMIT SLOW", cap.ppt))
+                                  ("PPT LIMIT SLOW", cap.slow_limit))
         )
         if not over:
             self._tdp_disagree_count = 0
@@ -675,6 +688,8 @@ class Plugin:
 
     def _apply_profile_full(self, profile: PowerProfile) -> bool:
         """Apply every field of a profile to hardware. Used by switch_active_profile."""
+        if self._locked:
+            return False
         # P-State mode must be applied FIRST — on classic amd-pstate,
         # EPP sysfs files only exist in active mode.  Applying EPP before
         # the mode switch causes the EPP write to silently fail.
@@ -729,6 +744,8 @@ class Plugin:
 
     def _apply_field(self, key: str, value: Any) -> bool:
         """Apply a single profile field to hardware. Returns True on success."""
+        if self._locked:
+            return False
         if value is None:
             return True
         try:
@@ -875,6 +892,8 @@ class Plugin:
 
     def _apply_power(self, profile: PowerProfile) -> bool:
         """Write the power limits `profile` calls for on this power source."""
+        if self._locked:
+            return False
         watts, source = self._effective_tdp(profile)
         custom = profile.pptCustom and self._ppt_available()
         if source == "firmware" and not custom:
@@ -925,8 +944,8 @@ class Plugin:
             value = int(round(value))
             return min(value, ceiling) if cap else value
 
-        def watts(name: str) -> int:
-            return capped(live.get(name) or stapm, cap and cap.ppt)
+        def watts(name: str, ceiling) -> int:
+            return capped(live.get(name) or stapm, ceiling)
 
         # A reading outside this range is a misread table, not a BIOS choice.
         thermal = int(round(live.get("THM LIMIT CORE") or 0))
@@ -934,9 +953,9 @@ class Plugin:
         self.persistent.set("firmware_limits", {
             "boot_id": boot_id,
             "stapm": capped(stapm, cap and cap.stapm),
-            "fast": watts("PPT LIMIT FAST"),
-            "slow": watts("PPT LIMIT SLOW"),
-            "apu_slow": watts("PPT LIMIT APU"),
+            "fast": watts("PPT LIMIT FAST", cap and cap.ppt),
+            "slow": watts("PPT LIMIT SLOW", cap and cap.slow_limit),
+            "apu_slow": watts("PPT LIMIT APU", cap and cap.slow_limit),
             "tctl": thermal if 40 <= thermal <= 105 else None,
         })
 
@@ -1145,6 +1164,8 @@ class Plugin:
 
     async def set_fan_level(self, level: str) -> bool:
         """Choose the fan level for every game and power source."""
+        if self._locked:
+            return False
         if not self.fan.set_level(level):
             return False
         self.persistent.set("fan_level", level)
@@ -1152,6 +1173,8 @@ class Plugin:
 
     async def set_fan_curve(self, points: List[List[int]]) -> Optional[List[List[int]]]:
         """Save the custom fan curve. Returns it as used, or None if refused."""
+        if self._locked:
+            return None
         cleaned = self.fan.set_custom(points)
         if cleaned is not None:
             self.persistent.set("fan_custom_curve", cleaned)
@@ -1165,7 +1188,8 @@ class Plugin:
         """The active profile's Steam display settings, cheap enough to poll."""
         with self._profile_lock:
             profile_id = self.current_profile_id
-            settings = {key: getattr(self.current_profile, key) for key in DISPLAY_FIELDS}
+            settings = {key: None if self._locked else getattr(self.current_profile, key)
+                        for key in DISPLAY_FIELDS}
         return {
             "profile_id": profile_id,
             "ac_power": ac_mod.get_ac_power_status(),
@@ -1176,6 +1200,8 @@ class Plugin:
     async def record_display_settings(self, profile_id: str, values: Dict[str, Any]) -> bool:
         """Keep what the user changed in Steam's menu. Refused if the profile
         it was read for is no longer the active one."""
+        if self._locked:
+            return False
         with self._profile_lock:
             if profile_id != self.current_profile_id or not isinstance(values, dict):
                 return False
@@ -1204,6 +1230,8 @@ class Plugin:
         ryzenadj) be saved as "applied", leaving the slider thumb and the
         hardware reading out of sync until the next reload.
         """
+        if self._locked:
+            return False
         if not isinstance(partial, dict):
             return False
         target = partial.pop("target_profile_id", None) or self.current_profile_id
@@ -1302,6 +1330,8 @@ class Plugin:
         return not any_failure
 
     async def set_per_game_profiles_enabled(self, enabled: bool) -> bool:
+        if self._locked:
+            return False
         self.persistent.set("per_game_profiles_enabled", bool(enabled))
         if not enabled:
             state = await self.get_state()
@@ -1327,6 +1357,8 @@ class Plugin:
 
     async def set_tdp_range(self, enabled: bool, min_watts: int, max_watts: int) -> bool:
         """Persist the TDP slider bounds. Never changes any profile's TDP."""
+        if self._locked:
+            return False
         caps = self.capabilities or capabilities.Capabilities()
         low = max(caps.tdp_min, min(caps.tdp_max, int(min_watts)))
         high = max(low, min(caps.tdp_max, int(max_watts)))
@@ -1336,6 +1368,8 @@ class Plugin:
         return True
 
     async def set_controller_mode(self, mode: str) -> bool:
+        if self._locked:
+            return False
         return controller_emulation.set_mode(mode)
 
     async def get_ac_power_status(self) -> bool:
@@ -1345,6 +1379,8 @@ class Plugin:
         return await self.apply_settings({"platformProfile": profile})
 
     async def set_rog_ally_fan_mode(self, fan_id: int, mode: int) -> bool:
+        if self._locked:
+            return False
         ok = rog_ally.set_fan_mode(int(fan_id), int(mode))
         if ok:
             existing = self.persistent.get("rog_ally_fan_mode", {}) or {}
@@ -1353,6 +1389,8 @@ class Plugin:
         return ok
 
     async def set_rog_ally_mcu_powersave(self, enabled: bool) -> bool:
+        if self._locked:
+            return False
         ok = rog_ally.set_mcu_powersave(bool(enabled))
         if ok:
             self.persistent.set("rog_ally_mcu_powersave", bool(enabled))

@@ -18,9 +18,19 @@ from tests.test_power_source_tdp import _setup
 from tests.test_ppt_and_tdp_range import _run, _smu, _writes
 
 
-def _dmi(vendor, product):
+def _amd(yes):
+    return mock.patch.object(tdp_mod, "cpu_is_amd", return_value=yes)
+
+
+def _limits():
+    cap = tdp_mod.device_power_cap()
+    return cap and (cap.stapm, cap.ppt, cap.slow_limit)
+
+
+def _dmi(vendor, product, board=""):
     values = {"/sys/class/dmi/id/sys_vendor": vendor,
-              "/sys/class/dmi/id/product_name": product}
+              "/sys/class/dmi/id/product_name": product,
+              "/sys/class/dmi/id/board_name": board}
     return mock.patch.object(tdp_mod, "read_sysfs",
                              side_effect=lambda path, default="": values.get(path, default))
 
@@ -44,12 +54,55 @@ def _capped_setup(*args, **kwargs):
 
 
 class DeviceCapTests(unittest.TestCase):
-    def test_only_the_gpd_win_5_is_capped(self):
-        for vendor, product, cap in (("GPD", "G1618-05", (80, 85)),
-                                     ("GPD", "G1618-04", None),
-                                     ("ASUSTeK", "G1618-05", None)):
-            with _dmi(vendor, product):
-                self.assertEqual(tdp_mod.device_power_cap(), cap, (vendor, product))
+    def test_the_gpd_win_5_keeps_its_limits(self):
+        with _dmi("GPD", "G1618-05"):
+            self.assertEqual(_limits(), (80, 85, 85))
+
+    def test_unlisted_machines_are_not_capped(self):
+        for vendor, product, board in (("GPD", "G1618-04", ""),
+                                       ("ASUSTeK COMPUTER INC.", "G1618-05", ""),
+                                       ("ASUSTeK COMPUTER INC.", "ROG Ally RC71L", "RC71L"),
+                                       ("LENOVO", "83L3", ""),
+                                       # Intel Claws are not supported
+                                       ("Micro-Star International Co., Ltd.", "Claw 7 AI+ A2VM", "MS-1T42"),
+                                       ("ONE-NETBOOK", "ONEXPLAYER APEX", ""),
+                                       ("ONE-NETBOOK", "ONEXPLAYER X2Mini PRO", "")):
+            with _dmi(vendor, product, board):
+                self.assertIsNone(tdp_mod.device_power_cap(), (vendor, product))
+
+    def test_friends_handhelds_have_their_own_limits(self):
+        asus, msi = "ASUSTeK COMPUTER INC.", "Micro-Star International Co., Ltd."
+        for vendor, product, board, limits in (
+                (asus, "ROG Ally X RC72LA_RC72LA", "RC72LA", (30, 35, 35)),
+                ("LENOVO", "83E1", "", (30, 41, 32)),
+                ("LENOVO", "83N0", "", (35, 45, 37)),
+                ("LENOVO", "83N1", "", (35, 45, 37)),
+                (msi, "Claw A8 BZ2EM", "MS-1T8K", (35, 48, 40))):
+            with _dmi(vendor, product, board):
+                self.assertEqual(_limits(), limits, (vendor, product))
+
+    def test_amd_onexplayers_are_capped_and_intel_ones_are_not(self):
+        for product in ("ONEXPLAYER F1Pro", "ONEXPLAYER F1 EVA-02", "ONEXPLAYER 2 PRO ARP23",
+                        "ONEXPLAYER X1 A", "ONEXPLAYER X1 mini", "ONEXPLAYER G1 A"):
+            with _dmi("ONE-NETBOOK", product), _amd(True):
+                self.assertEqual(_limits(), (30, 41, 32), product)
+            with _dmi("ONE-NETBOOK", product), _amd(False):
+                self.assertIsNone(tdp_mod.device_power_cap(), product)
+
+    def test_the_slow_limit_may_be_below_the_fast_one(self):
+        with mock.patch.object(tdp_mod, "device_power_cap",
+                               return_value=tdp_mod.PowerCap(stapm=30, ppt=41, slow=32)):
+            args = _ryzenadj_args(lambda: tdp_mod.set_tdp_native(
+                54, stapm_limit=54_000, fast_limit=54_000,
+                sustained_limit=54_000, apu_slow_limit=54_000))
+            with mock.patch.object(capabilities, "_tdp_limits_from_processor_db",
+                                   return_value=(4, 54, 30)), \
+                 mock.patch.object(capabilities, "_tdp_burst_ceilings",
+                                   return_value=(54, 54, 25)):
+                c = capabilities.detect()
+        self.assertEqual(args, {"stapm-limit": 30, "fast-limit": 41,
+                                "slow-limit": 32, "apu-slow-limit": 32})
+        self.assertEqual((c.tdp_max, c.tdp_fast_max, c.tdp_slow_max), (30, 41, 32))
 
     def test_every_ryzenadj_limit_is_clamped(self):
         with _on_win5():

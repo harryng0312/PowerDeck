@@ -80,7 +80,8 @@ PowerDeck running on the AYANEO Flip:
 - Desktop Mode window (the separate `PowerDeckDesktop` app): the plugin opens `/run/powerdeck-desktop.sock` for the user Decky was installed for, and stays the only thing that writes to the hardware
 - A Min / Max range for the TDP slider, shared by every profile, set with two knobs on one slider
 - Optional per-profile sPPT / fPPT, set with two knobs on one slider that follows the TDP slider, up to 30% above it, on processors with measured burst ceilings
-- Power limits held to the maker's rating on listed devices (GPD Win 5: STAPM 80 W, PPT 85 W)
+- Power limits held to a per-device ceiling (sustained / slow / fast watts): GPD Win 5 80/85/85, ROG Ally X 30/35/35, Legion Go 30/32/41, Legion Go 2 35/37/45, MSI Claw A8 35/40/48, AMD OneXPlayer F1, 2, X1 and G1 A 30/32/41. The Win 5 figures come from its BIOS, the others from community tools; unlisted machines are limited only by the chip
+- With Secure Boot on (AMD), or on an Intel processor (not supported yet), the panel shows why and changes nothing
 - Optional TDP slider Min/Max range, saved for all profiles
 - A power source without its own TDP follows the other one (battery = 2/3 of plugged-in), or the BIOS limit when neither is set; moving its TDP or PPT slider ends that and keeps your values
 - ACPI `platform_profile` auto-detected when available (Nimo Axis, ROG Ally with amd_pmf, upcoming JELOS); PowerDeck shows a profile picker for the firmware's own power modes alongside the watts slider

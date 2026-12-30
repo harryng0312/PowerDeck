@@ -3,6 +3,7 @@ import { DialogButton, Focusable, GamepadButton, PanelSection, PanelSectionRow }
 import { FaBolt, FaDesktop, FaFan, FaLayerGroup, FaMicrochip } from "react-icons/fa";
 
 import { SettingsProvider, useSettings } from "../settings/SettingsProvider";
+import { LockScreen } from "./LockScreen";
 import { DeviceStatusSection } from "./sections/DeviceStatus";
 import { CoolingSection } from "./sections/Cooling";
 import { FanLevelSection } from "./sections/FanLevel";
@@ -83,6 +84,7 @@ function Sections() {
   }
 
   const device = state.device_info;
+  if (device.locked) return <LockScreen reason={device.locked} />;
   const caps = state.capabilities;
   const isRogAlly = !!(caps.rog_ally?.device_name);
   // A watt slider is only honest when a real watt backend is reachable.

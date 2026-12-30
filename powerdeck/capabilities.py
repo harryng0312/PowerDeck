@@ -81,6 +81,8 @@ class Capabilities:
     device_name: str = "Unknown Device"
     cpu_name: str = ""
     cpu_vendor: str = "unknown"
+    # Why PowerDeck changes nothing here: "secure_boot", "intel", or None.
+    locked: Optional[str] = None
     cpu_family: str = ""
     cpu_series: str = ""
     form_factor: str = "unknown"
@@ -321,6 +323,14 @@ def _detect_amd() -> bool:
         return False
 
 
+def _detect_intel() -> bool:
+    try:
+        with open("/proc/cpuinfo", "r") as f:
+            return "GenuineIntel" in f.read()
+    except OSError:
+        return False
+
+
 def _detect_jelos() -> bool:
     return os.path.exists("/etc/jelos-release") or os.path.exists("/usr/bin/jelos")
 
@@ -538,7 +548,7 @@ def _apply_device_power_cap(caps: Capabilities) -> None:
     if caps.tdp_fast_max:
         caps.tdp_fast_max = min(caps.tdp_fast_max, cap.ppt)
     if caps.tdp_slow_max:
-        caps.tdp_slow_max = min(caps.tdp_slow_max, cap.ppt)
+        caps.tdp_slow_max = min(caps.tdp_slow_max, cap.slow_limit)
 
 
 def detect() -> Capabilities:
@@ -601,6 +611,11 @@ def detect() -> Capabilities:
 
     # ROG Ally
     caps.rog_ally = _is_rog_ally()
+
+    if _detect_intel():
+        caps.locked = "intel"
+    elif caps.cpu_vendor == "amd" and caps.power_control.secure_boot_enabled:
+        caps.locked = "secure_boot"
 
     # SteamOS Manager DBus presence (heuristic via dbus-send)
     try:

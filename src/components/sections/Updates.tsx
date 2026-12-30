@@ -19,7 +19,7 @@ type Phase =
   | "completed"
   | "error";
 
-export function UpdatesSection() {
+export function UpdatesSection({ locked }: { locked?: boolean }) {
   const { state, setPerGameEnabled, refresh } = useSettings();
   const [phase, setPhase] = useState<Phase>("idle");
   const [message, setMessage] = useState<string>("");
@@ -156,14 +156,16 @@ export function UpdatesSection() {
   return (
     <>
       <PanelSection title="Plugin Management">
-        <PanelSectionRow>
-          <ToggleField
-            label="Per-Game Profiles"
-            description="Enable different power settings for each game"
-            checked={state.per_game_profiles_enabled}
-            onChange={(v) => setPerGameEnabled(v as boolean)}
-          />
-        </PanelSectionRow>
+        {!locked && (
+          <PanelSectionRow>
+            <ToggleField
+              label="Per-Game Profiles"
+              description="Enable different power settings for each game"
+              checked={state.per_game_profiles_enabled}
+              onChange={(v) => setPerGameEnabled(v as boolean)}
+            />
+          </PanelSectionRow>
+        )}
         <PanelSectionRow>
           <ButtonItem layout="below" disabled={busy} onClick={handleButton}>
             {buttonLabel()}

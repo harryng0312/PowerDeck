@@ -164,6 +164,8 @@ export interface UpdateStageResult {
 }
 
 export interface DeviceInfo {
+  // Why PowerDeck changes nothing on this machine, or null.
+  locked: "secure_boot" | "intel" | null;
   device_name: string;
   cpu_name: string;
   tdp_min: number;
