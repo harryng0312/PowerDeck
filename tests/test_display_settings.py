@@ -40,7 +40,8 @@ class DisplaySettingsTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_new_profile_leaves_steam_alone(self):
         self.assertEqual(await self.context(), {
-            "profile_id": "00000000_ac", "ac_power": True, "per_game": True, "settings": UNSET,
+            "profile_id": "00000000_ac", "ac_power": True, "source_view": None, "per_game": True,
+            "settings": UNSET,
         })
 
     async def test_the_values_are_saved_with_the_active_profile(self):

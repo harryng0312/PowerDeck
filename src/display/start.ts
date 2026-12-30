@@ -2,7 +2,7 @@
 // frame limit applies without the Quick Access menu ever being opened.
 
 import { applySettings, getDisplayContext, recordDisplaySettings } from "../api";
-import { targetProfileId } from "../settings/target";
+import { targetProfileId, viewedAc } from "../settings/target";
 import { steamDisplay } from "./steam";
 import { createDisplaySync } from "./sync";
 
@@ -16,7 +16,7 @@ export function startDisplaySync(): () => void {
       switchProfile: (profileId) => applySettings({ target_profile_id: profileId }),
     },
     steamDisplay(),
-    (context) => targetProfileId(context.per_game, context.ac_power),
+    (context) => targetProfileId(context.per_game, viewedAc(context.ac_power, context.source_view)),
   );
   let busy = false;
   let failing = false;

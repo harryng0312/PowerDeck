@@ -4,6 +4,7 @@ import { FaBolt, FaDesktop, FaFan, FaLayerGroup, FaMicrochip } from "react-icons
 
 import { SettingsProvider, useSettings } from "../settings/SettingsProvider";
 import { LockScreen } from "./LockScreen";
+import { PowerSourceSwitch } from "./PowerSourceSwitch";
 import { DeviceStatusSection } from "./sections/DeviceStatus";
 import { CoolingSection } from "./sections/Cooling";
 import { FanLevelSection } from "./sections/FanLevel";
@@ -228,6 +229,7 @@ function Sections() {
         </Focusable>
         <Bumper name="RB" usable={index < tabs.length - 1} onTap={() => stepBy(1)} />
       </div>
+      <PowerSourceSwitch />
       <div key={current.id}>{current.content}</div>
     </Focusable>
   );

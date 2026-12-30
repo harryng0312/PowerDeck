@@ -31,6 +31,7 @@ METHODS = frozenset((
     "set_fan_curve",
     "set_fan_level",
     "set_per_game_profiles_enabled",
+    "set_power_source_view",
     "set_tdp_range",
 ))
 READ_TIMEOUT_S = 10

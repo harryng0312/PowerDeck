@@ -1,6 +1,6 @@
 {
   "name": "powerdeck",
-  "version": "1.0.93_ppt",
+  "version": "1.0.94_ppt",
   "type": "module",
   "description": "Advanced power management for Steam Deck and handheld PCs",
   "scripts": {

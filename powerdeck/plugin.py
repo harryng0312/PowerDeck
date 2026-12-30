@@ -73,6 +73,9 @@ class Plugin:
         self.capabilities: Optional[capabilities.Capabilities] = None
         self.current_profile_id: str = f"{GAME_DEFAULT_ID}_ac"
         self.current_profile: PowerProfile = PowerProfile()
+        # The power source whose profile the user chose to use instead of the
+        # real one: True for AC, False for battery, None to follow the real one.
+        self._source_view: Optional[bool] = None
 
         self.fan = fan_control.FanController()
         self._desktop_server = None
@@ -339,7 +342,8 @@ class Plugin:
                     # the right profile after a plugin restart.
                     self.persistent.set("last_game_id", effective_game_id)
 
-                    profile_id = make_profile_id(effective_game_id, ac)
+                    profile_id = self._resolve_target(
+                        make_profile_id(effective_game_id, ac))
                     self.switch_active_profile(profile_id)
                     switched = True
 
@@ -597,6 +601,31 @@ class Plugin:
         elif key in ("governor", "epp"):
             self._cpu_disagree_count = 0
             self._cpu_give_up_logged = False
+
+    # ── using the other power source's profile ──────────────────────
+
+    def _viewed_source(self, real_ac: bool) -> bool:
+        """AC (True) or battery, after the user's choice. A plug or unplug
+        makes the real source the chosen one, which ends the choice."""
+        with self._profile_lock:
+            if self._source_view == real_ac:
+                self._source_view = None
+            return real_ac if self._source_view is None else self._source_view
+
+    def _source_view_name(self) -> Optional[str]:
+        return {None: None, True: "ac", False: "battery"}[self._source_view]
+
+    def _resolve_target(self, profile_id: str) -> str:
+        """The profile to use when `profile_id` is asked for by the game
+        monitor or the panel, which may not know about the user's choice."""
+        with self._profile_lock:
+            if self._source_view is None:
+                return profile_id
+            game_id = profile_id.rsplit("_", 1)[0]
+            real_ac = ac_mod.get_ac_power_status()
+            if game_id != self.current_profile_id.rsplit("_", 1)[0]:
+                self._source_view = None
+            return make_profile_id(game_id, self._viewed_source(real_ac))
 
     # ── profile switching ───────────────────────────────────────────
 
@@ -1077,6 +1106,7 @@ class Plugin:
         """Snapshot bundle returned to the frontend on open."""
         caps = self.capabilities or capabilities.Capabilities()
         ac = ac_mod.get_ac_power_status()
+        self._viewed_source(ac)
         tdp_watts, tdp_source = self._effective_tdp(self.current_profile)
         ppt: Dict[str, Any] = {"available": self._ppt_available()}
         if ppt["available"]:
@@ -1093,6 +1123,7 @@ class Plugin:
             "plugin_loader_restart_in_progress": False,
             "device_info": caps.to_dict(),
             "ac_power": ac,
+            "source_view": self._source_view_name(),
             "per_game_profiles_enabled": self.persistent.get("per_game_profiles_enabled", True),
             "update_status": updates.get_update_status(),
             "defaults": {
@@ -1162,6 +1193,18 @@ class Plugin:
             "current_profile": self.current_profile.to_dict(),
         }
 
+    async def set_power_source_view(self, source: str) -> bool:
+        """Use the AC or battery profile now, whatever the real source is."""
+        if self._locked or source not in ("ac", "battery"):
+            return False
+        want_ac = source == "ac"
+        with self._profile_lock:
+            real_ac = ac_mod.get_ac_power_status()
+            self._source_view = None if want_ac == real_ac else want_ac
+            game_id = self.current_profile_id.rsplit("_", 1)[0]
+            self.switch_active_profile(make_profile_id(game_id, want_ac))
+        return True
+
     async def set_fan_level(self, level: str) -> bool:
         """Choose the fan level for every game and power source."""
         if self._locked:
@@ -1186,13 +1229,17 @@ class Plugin:
 
     async def get_display_context(self) -> Dict[str, Any]:
         """The active profile's Steam display settings, cheap enough to poll."""
+        ac = ac_mod.get_ac_power_status()
         with self._profile_lock:
+            self._viewed_source(ac)
+            source_view = self._source_view_name()
             profile_id = self.current_profile_id
             settings = {key: None if self._locked else getattr(self.current_profile, key)
                         for key in DISPLAY_FIELDS}
         return {
             "profile_id": profile_id,
-            "ac_power": ac_mod.get_ac_power_status(),
+            "ac_power": ac,
+            "source_view": source_view,
             "per_game": self.persistent.get("per_game_profiles_enabled", True),
             "settings": settings,
         }
@@ -1234,7 +1281,11 @@ class Plugin:
             return False
         if not isinstance(partial, dict):
             return False
-        target = partial.pop("target_profile_id", None) or self.current_profile_id
+        target = partial.pop("target_profile_id", None)
+        if isinstance(target, str) and target:
+            target = self._resolve_target(target)
+        else:
+            target = self.current_profile_id
         # Snapshot identity + profile reference under the lock to avoid
         # races with the monitor thread's switch_active_profile.
         with self._profile_lock:
@@ -1341,6 +1392,7 @@ class Plugin:
             # switch_active_profile() sets current_profile_id itself; setting
             # it beforehand makes the call return early, which left the
             # game's profile live under the default id.
+            self._source_view = None
             self.switch_active_profile(
                 make_profile_id(GAME_DEFAULT_ID, state["ac_power"])
             )

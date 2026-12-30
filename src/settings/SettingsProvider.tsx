@@ -18,10 +18,11 @@ import {
   setRogAllyMcuPowersave as setRogAllyMcuPowersaveApi,
   setRogAllyPlatformProfile as setRogAllyPlatformProfileApi,
   setPerGameProfilesEnabled as setPerGameEnabledApi,
+  setPowerSourceView as setPowerSourceViewApi,
   setTdpRange as setTdpRangeApi,
 } from "../api";
-import { BackendState, PowerProfile } from "../types";
-import { targetProfileId } from "./target";
+import { BackendState, PowerProfile, PowerSource } from "../types";
+import { targetProfileId, viewedAc } from "./target";
 
 export interface SettingsContextValue {
   state: BackendState | null;
@@ -34,6 +35,7 @@ export interface SettingsContextValue {
   ) => Promise<boolean>;
 
   setPerGameEnabled: (enabled: boolean) => Promise<void>;
+  setSourceView: (source: PowerSource) => Promise<void>;
   setControllerMode: (mode: string) => Promise<void>;
   setTdpRange: (enabled: boolean, min: number, max: number) => void;
 
@@ -162,6 +164,20 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     [refresh]
   );
 
+  const setSourceView = useCallback(
+    async (source: PowerSource) => {
+      // A slider still waiting to be sent belongs to the profile being left.
+      if (debounceTimer.current) {
+        clearTimeout(debounceTimer.current);
+        debounceTimer.current = null;
+        await flushPending();
+      }
+      await setPowerSourceViewApi(source);
+      await refresh();
+    },
+    [flushPending, refresh]
+  );
+
   const setControllerMode = useCallback(
     async (mode: string) => {
       const ok = await setControllerModeApi(mode);
@@ -242,7 +258,9 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         newAc = await getAcPowerStatusApi();
       } catch {}
 
-      const targetId = targetProfileId(cur.per_game_profiles_enabled, newAc);
+      // A plug or unplug ends the user's choice of source.
+      const view = newAc === cur.ac_power ? cur.source_view : null;
+      const targetId = targetProfileId(cur.per_game_profiles_enabled, viewedAc(newAc, view));
       if (targetId === cur.current_profile_id && newAc === cur.ac_power) return;
       await applyImmediate({}, targetId);
       await refresh();
@@ -257,6 +275,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       error,
       applySettings,
       setPerGameEnabled,
+      setSourceView,
       setControllerMode,
       setTdpRange,
       setRogAllyThermalPolicy,
@@ -271,6 +290,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       error,
       applySettings,
       setPerGameEnabled,
+      setSourceView,
       setControllerMode,
       setTdpRange,
       setRogAllyThermalPolicy,

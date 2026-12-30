@@ -20,6 +20,12 @@ function currentGameId(): { id: string; name: string } {
   return { id, name: displayName };
 }
 
+// Whether the AC profile is the one to use: the user may have chosen the other
+// source's, until the machine is plugged in or unplugged.
+export function viewedAc(ac: boolean, view: "ac" | "battery" | null | undefined): boolean {
+  return view ? view === "ac" : ac;
+}
+
 export function targetProfileId(perGame: boolean, ac: boolean): string {
   let gameId = "00000000";
   if (perGame) {

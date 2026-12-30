@@ -8,6 +8,7 @@ import type {
   PanelRefresh,
   UpdateCheckResult,
   UpdateStageResult,
+  PowerSource,
 } from "./types";
 
 export const getState = callable<[], BackendState>("get_state");
@@ -23,6 +24,7 @@ export const logDisplayInfo = callable<[info: unknown], void>("log_display_info"
 export const getPanelRefresh = callable<[external: boolean], PanelRefresh | null>("get_panel_refresh");
 
 export const setFanLevel = callable<[level: string], boolean>("set_fan_level");
+export const setPowerSourceView = callable<[source: PowerSource], boolean>("set_power_source_view");
 export const setPerGameProfilesEnabled = callable<[enabled: boolean], boolean>("set_per_game_profiles_enabled");
 
 export const getFanStatus = callable<[], FanControlState>("get_fan_status");

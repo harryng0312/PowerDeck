@@ -51,9 +51,12 @@ export type DisplaySettings = Pick<
   PowerProfile,
   DisplayKey | "frameLimitExternal" | "frameLimitOffExternal" | "vrrExternal"
 >;
+export type PowerSource = "ac" | "battery";
+
 export interface DisplayContext {
   profile_id: string;
   ac_power: boolean;
+  source_view: PowerSource | null;
   per_game: boolean;
   settings: DisplaySettings;
 }
@@ -210,6 +213,8 @@ export interface BackendState {
   plugin_loader_restart_in_progress: boolean;
   device_info: DeviceInfo;
   ac_power: boolean;
+  // The other source's profile the user chose to use, or null.
+  source_view: PowerSource | null;
   per_game_profiles_enabled: boolean;
   update_status: UpdateStatus;
   defaults: {
