@@ -500,6 +500,8 @@ Profile structure (via `PowerProfileData` dataclass):
 
 **Device power cap:** `tdp.DEVICE_POWER_CAPS` lists machines by DMI whose maker rates them below the chip (GPD Win 5: STAPM 80 W, fast/slow PPT 85 W). `set_tdp_native()` / `set_tdp_sysfs()` clamp every write, `capabilities.detect()` lowers the slider limits, and saved or BIOS values above it are applied at the cap.
 
+**CPU Boost off in the BIOS:** an AMD CPU then has no `cpb` flag in `/proc/cpuinfo`, while the boost sysfs files stay. `capabilities.detect()` sets `cpu_boost_bios_disabled`; the toggle is locked and `_apply_field` writes no boost at all, because `set_boost(False)` also caps `scaling_max_freq`. The saved `cpuBoost` value is kept.
+
 **TDP of an unset profile:** `tdp=None` is resolved by `_effective_tdp()`, first match wins: the same game's other power source (battery = 2/3, AC = 3/2, halves rounded up); the Default profile (`00000000_*`), same source then the other one converted; `reduced_tdp()` of the BIOS STAPM (`firmware_limits`, captured once per boot before the first write): 2/3 up to 54 W plus a quarter of the rest, with battery at 2/3 of that. Only the watts are inherited; custom fPPT/sPPT always come from the profile's own switch. These values are never saved, but moving a fPPT/sPPT slider saves the current watts as the profile's `tdp`, so it stops following (toggling Custom PPT alone does not). They are clamped to `caps.tdp_min`..`caps.tdp_max`; detection keeps `tdp_min` at 4 W, below AMD's published cTDP floor, on both power sources. Where the BIOS limit cannot be read, `fallback_tdp()` applies on known chips and otherwise nothing is written. The BIOS limits themselves are not written back.
 
 ### Sysfs Paths (Key Interfaces)

@@ -177,6 +177,7 @@ export interface DeviceInfo {
   max_cpu_cores: number;
   has_fan_control: boolean;
   supports_cpu_boost: boolean;
+  cpu_boost_bios_disabled: boolean;
   supports_smt: boolean;
   supports_gpu_control: boolean;
   min_gpu_freq: number;

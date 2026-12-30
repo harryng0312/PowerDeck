@@ -103,6 +103,7 @@ class Capabilities:
 
     has_fan_control: bool = False
     supports_cpu_boost: bool = False
+    cpu_boost_bios_disabled: bool = False
     supports_smt: bool = False
     supports_gpu_control: bool = False
     min_gpu_freq: int = 400
@@ -321,6 +322,23 @@ def _detect_amd() -> bool:
             return "AuthenticAMD" in f.read()
     except OSError:
         return False
+
+
+def _boost_disabled_by_bios(cpuinfo_path: str = "/proc/cpuinfo") -> bool:
+    """True when the firmware switched Core Performance Boost off.
+
+    An AMD CPU then reports no `cpb` flag. Software cannot bring boost back,
+    and toggling it from here would never clear or set that flag.
+    """
+    try:
+        with open(cpuinfo_path, "r", encoding="utf-8", errors="replace") as f:
+            text = f.read()
+    except OSError:
+        return False
+    for line in text.splitlines():
+        if line.startswith("flags"):
+            return "AuthenticAMD" in text and "cpb" not in line.split()
+    return False
 
 
 def _detect_intel() -> bool:
@@ -580,6 +598,7 @@ def detect() -> Capabilities:
     caps.max_cpu_cores = caps.cpu_core_count
     caps.supports_smt = _exists(SMT_CONTROL)
     caps.supports_cpu_boost = _exists(CPU_BOOST_PATH)
+    caps.cpu_boost_bios_disabled = _boost_disabled_by_bios()
     caps.scaling_driver = _read_scaling_driver()
 
     # TDP limits

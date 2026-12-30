@@ -759,6 +759,9 @@ class Plugin:
             return False
         if value is None:
             return True
+        # set_boost(False) also caps the clock, so a locked toggle writes nothing.
+        if key == "cpuBoost" and getattr(self.capabilities, "cpu_boost_bios_disabled", False):
+            return True
         try:
             return self._applier(key)(value)
         except Exception as e:

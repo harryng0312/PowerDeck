@@ -105,11 +105,13 @@ export function CpuSection() {
           />
         </PanelSectionRow>
       )}
-      {device.supports_cpu_boost && (
+      {(device.supports_cpu_boost || device.cpu_boost_bios_disabled) && (
         <PanelSectionRow>
           <ToggleField
             label="CPU Boost"
-            checked={profile.cpuBoost}
+            checked={profile.cpuBoost && !device.cpu_boost_bios_disabled}
+            disabled={device.cpu_boost_bios_disabled}
+            description={device.cpu_boost_bios_disabled ? "Disabled in BIOS" : undefined}
             onChange={(v) => applySettings({ cpuBoost: v as boolean })}
           />
         </PanelSectionRow>
