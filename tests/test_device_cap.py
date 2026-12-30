@@ -170,24 +170,25 @@ class SavedValueTests(unittest.TestCase):
         self.assertEqual(calls, [(75, 85, 83, 85)])
 
 
-class FirmwareOwnedTests(unittest.TestCase):
-    """AC with nothing set: the BIOS owns the limits, but only up to the cap."""
+class UnsetProfileTests(unittest.TestCase):
+    """Nothing set: the computed value is enforced, so limits raised by
+    something else come back under the cap."""
 
     def _verify(self, live_fast):
         p = _capped_setup("ac")
         calls, patch = _writes()
-        with _on_win5(), patch, _smu(45.0, live_fast, 50.0):
+        with _on_win5(), patch, _smu(30.0, live_fast, 33.0):
             for _ in range(20):
                 p._verify_tdp_limit()
         return p, calls
 
-    def test_limits_within_the_cap_are_left_alone(self):
-        _, calls = self._verify(85.0)
+    def test_limits_that_match_are_left_alone(self):
+        _, calls = self._verify(39.0)
         self.assertEqual(calls, [])
 
     def test_limits_above_the_cap_are_pulled_back_without_looping(self):
         p, calls = self._verify(95.0)
-        self.assertEqual(calls[0], (45, 55, 50, 55))
+        self.assertEqual(calls[0], (30, 39, 33, 39))
         self.assertEqual(len(calls), p.DRIFT_MAX_FAILED_ASSERTS)
 
 

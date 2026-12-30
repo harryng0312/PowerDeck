@@ -1,8 +1,8 @@
 """Tests for deriving TDP across the AC and battery profiles.
 
 Battery defaults to 2/3 of the plugged-in TDP and the other way round, only
-for the side the user has not set. With neither set, the BIOS limits are the
-base. No test touches real hardware.
+for the side the user has not set. With neither set, the value comes from the
+BIOS limit (see test_new_profile_tdp). No test touches real hardware.
 """
 from __future__ import annotations
 
@@ -67,10 +67,10 @@ class DerivedTdpTests(unittest.TestCase):
         self.assertEqual(_apply(_setup("battery", sibling=5))[0][0], 4)
 
     def test_battery_derives_from_bios_when_neither_is_set(self):
-        self.assertEqual(_apply(_setup("battery"))[0][0], 30)
+        self.assertEqual(_apply(_setup("battery"))[0][0], 20)
 
-    def test_replugging_restores_the_exact_bios_limits(self):
-        self.assertEqual(_apply(_setup("ac")), [(45, 55, 50, 55)])
+    def test_replugging_writes_the_value_for_the_bios_again(self):
+        self.assertEqual(_apply(_setup("ac")), [(30, 39, 33, 39)])
 
     def test_nothing_written_without_a_setting_or_bios_reading(self):
         self.assertEqual(_apply(_setup("battery", bios=None)), [])
@@ -95,8 +95,8 @@ class DerivedTdpTests(unittest.TestCase):
             p._verify_tdp_limit()
         self.assertEqual(calls[0][0], 60)
 
-    def test_watchdog_leaves_bios_managed_ac_alone(self):
-        p = _setup("ac")
+    def test_watchdog_writes_nothing_without_a_bios_reading(self):
+        p = _setup("ac", bios=None)
         calls, patch = _writes()
         with patch, mock.patch.object(tdp_mod, "get_tdp_native", return_value=30):
             p._verify_tdp_limit()
@@ -121,12 +121,12 @@ class DerivedTdpTests(unittest.TestCase):
         p.profile_store.save("00000000_ac", PowerProfile(tdp=70))
         self.assertEqual(_apply(p), [(30, 39, 36, 39)])
 
-    def test_moving_a_ppt_slider_on_bios_managed_ac_keeps_the_bios_tdp(self):
+    def test_moving_a_ppt_slider_on_an_unset_profile_keeps_its_tdp(self):
         p = _setup("ac", pptCustom=True, fastPptOffset=10, slowPptOffset=5)
         _, patch = _writes()
         with patch:
             _run(p.apply_settings({"fastPptOffset": 12}))
-        self.assertEqual(p.current_profile.tdp, 45)
+        self.assertEqual(p.current_profile.tdp, 30)
 
     def test_a_rejected_ppt_move_leaves_the_profile_derived(self):
         p = _setup("battery", sibling=45, pptCustom=True,
@@ -204,15 +204,15 @@ class DerivedStateTests(unittest.TestCase):
         self.assertEqual(self._caps(_setup("battery", sibling=90))["tdp"],
                          {"watts": 60, "source": "derived"})
         self.assertEqual(self._caps(_setup("ac"))["tdp"],
-                         {"watts": 45, "source": "firmware"})
+                         {"watts": 30, "source": "reduced"})
 
     def test_slider_reaches_4w_on_both_power_sources(self):
         for source in ("battery", "ac"):
             self.assertEqual(self._caps(_setup(source))["tdp_range"]["slider_min"], 4)
 
-    def test_state_shows_bios_ppt_while_firmware_managed(self):
+    def test_state_shows_the_default_ppt_of_an_unset_profile(self):
         ppt = self._caps(_setup("ac"))["ppt"]
-        self.assertEqual((ppt["fast"], ppt["slow"]), (55, 50))
+        self.assertEqual((ppt["fast"], ppt["slow"]), (39, 33))
 
 
 if __name__ == "__main__":

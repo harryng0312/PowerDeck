@@ -60,6 +60,16 @@ DISPLAY_FIELDS = (
 
 # Battery TDP as a share of the plugged-in TDP, when only one side is set.
 BATTERY_TDP_NUM, BATTERY_TDP_DEN = 2, 3
+# A profile nobody has set starts below the BIOS limit: 2/3 of it up to this
+# many watts, plus a quarter of whatever the BIOS allows above that.
+REDUCED_TDP_KNEE_W = 54
+
+
+def reduced_tdp(bios_watts: int) -> int:
+    """Plugged-in watts for an unset profile, rounded half up."""
+    below = min(int(bios_watts), REDUCED_TDP_KNEE_W)
+    above = max(0, int(bios_watts) - REDUCED_TDP_KNEE_W)
+    return (below * 4 + 3) // 6 + (above + 2) // 4
 
 
 class Plugin:
@@ -410,8 +420,8 @@ class Plugin:
         Rather than enumerate triggers, compare the live STAPM, fast and slow
         limits against what the profile writes and re-assert when any differ.
         STAPM alone is not enough: a TDP equal to the BIOS STAPM looks intact
-        while the firmware's fast and slow are back. Profiles the firmware
-        owns are left alone.
+        while the firmware's fast and slow are back. With no watts to write
+        (BIOS limit never read), nothing is enforced.
         """
         if resume:
             # Waking is a fresh event: losing to someone before the sleep
@@ -419,10 +429,9 @@ class Plugin:
             self._arm_tdp_watchdog()
         with self._profile_lock:
             profile = self.current_profile
-            watts, source = self._effective_tdp(profile)
+            watts, _ = self._effective_tdp(profile)
         caps = self.capabilities
-        if watts is None or (source == "firmware" and not profile.pptCustom):
-            self._hold_device_cap()
+        if watts is None:
             return
         if not caps or not caps.power_control.native_tdp_available:
             return
@@ -470,33 +479,6 @@ class Plugin:
             decky_plugin.logger.warning("TDP re-apply failed")
             return
         self._tdp_last_assert = watts
-
-    def _hold_device_cap(self) -> None:
-        """Pull BIOS-owned limits back under the maker's ceiling.
-
-        The BIOS owns the limits here, so nothing else is enforced. Stands
-        down like the TDP watchdog when something keeps undoing it.
-        """
-        cap = tdp_mod.device_power_cap()
-        if not cap:
-            return
-        live = tdp_mod.get_smu_info() or {}
-        over = any(
-            live.get(name, 0) > ceiling + self.TDP_TOLERANCE_W
-            for name, ceiling in (("STAPM LIMIT", cap.stapm),
-                                  ("PPT LIMIT FAST", cap.ppt),
-                                  ("PPT LIMIT SLOW", cap.slow_limit))
-        )
-        if not over:
-            self._tdp_disagree_count = 0
-            return
-        if self._tdp_disagree_count >= self.DRIFT_MAX_FAILED_ASSERTS:
-            return
-        self._tdp_disagree_count += 1
-        decky_plugin.logger.info(
-            f"Firmware limits exceed STAPM {cap.stapm}W / PPT {cap.ppt}W; re-applying capped values"
-        )
-        self._restore_firmware_limits()
 
     def _verify_gpu_mode(self, resume: bool = False) -> None:
         """Re-apply the profile's GPU power mode when hardware moved off it.
@@ -887,15 +869,18 @@ class Plugin:
         """(watts, source) for the current power source.
 
         "set": the user's own value. "derived": computed from the other power
-        source, or from the BIOS limit on battery. "firmware": the BIOS owns
-        the limit; watts is its STAPM, or None when it was never read.
-        "default": the BIOS limit cannot be read and the chip has a fallback.
-        Derived and default values are never stored, so they follow later changes.
+        source. "inherited": taken from the Default profile. "reduced": a share
+        of the BIOS limit. "default": the BIOS limit cannot be read and the chip
+        has a fallback. "firmware": PowerDeck writes no watts; None.
+        Only "set" is stored, so the others follow later changes.
         """
-        if profile.tdp is not None:
-            # A value saved above the maker's rating is applied at the rating.
+        # A value saved above the maker's rating is applied at the rating.
+        def rated(watts) -> int:
             cap = tdp_mod.device_power_cap()
-            return (min(profile.tdp, cap.stapm) if cap else profile.tdp), "set"
+            return min(watts, cap.stapm) if cap else watts
+
+        if profile.tdp is not None:
+            return rated(profile.tdp), "set"
         caps = self.capabilities
         if not caps or not caps.power_control.native_tdp_available:
             return None, "firmware"
@@ -909,10 +894,21 @@ class Plugin:
             value = (int(watts) * num * 2 + den) // (den * 2)
             return max(caps.tdp_min, min(caps.tdp_max, value))
 
+        def saved_tdp(game: str, is_ac: bool) -> Optional[int]:
+            saved = self.profile_store.load(make_profile_id(game, is_ac))
+            return None if saved is None else saved.tdp
+
         game_id = self.current_profile_id.rsplit("_", 1)[0]
-        sibling = self.profile_store.load(make_profile_id(game_id, on_battery))
-        if sibling is not None and sibling.tdp is not None:
-            return scaled(sibling.tdp), "derived"
+        sibling = saved_tdp(game_id, on_battery)
+        if sibling is not None:
+            return scaled(sibling), "derived"
+        if game_id != GAME_DEFAULT_ID:
+            same = saved_tdp(GAME_DEFAULT_ID, not on_battery)
+            if same is not None:
+                return rated(same), "inherited"
+            other = saved_tdp(GAME_DEFAULT_ID, on_battery)
+            if other is not None:
+                return scaled(other), "inherited"
         base = self.persistent.get("firmware_limits")
         if not base:
             fallback = tdp_mod.fallback_tdp(caps.cpu_name)
@@ -921,34 +917,15 @@ class Plugin:
             if on_battery:
                 return scaled(fallback), "derived"
             return fallback, "default"
-        if on_battery:
-            return scaled(base["stapm"]), "derived"
-        return base["stapm"], "firmware"
+        watts = max(caps.tdp_min, min(caps.tdp_max, reduced_tdp(base["stapm"])))
+        return (scaled(watts) if on_battery else watts), "reduced"
 
     def _apply_power(self, profile: PowerProfile) -> bool:
         """Write the power limits `profile` calls for on this power source."""
         if self._locked:
             return False
-        watts, source = self._effective_tdp(profile)
-        custom = profile.pptCustom and self._ppt_available()
-        if source == "firmware" and not custom:
-            return self._restore_firmware_limits()
+        watts, _ = self._effective_tdp(profile)
         return self._apply_field("tdp", watts)
-
-    def _restore_firmware_limits(self) -> bool:
-        """Put the BIOS limits back after another profile overrode them."""
-        base = self.persistent.get("firmware_limits")
-        caps = self.capabilities
-        if not base or not caps or not caps.power_control.native_tdp_available:
-            return True
-        return tdp_mod.set_tdp_native(
-            base["stapm"],
-            stapm_limit=base["stapm"] * 1000,
-            fast_limit=base["fast"] * 1000,
-            sustained_limit=base["slow"] * 1000,
-            apu_slow_limit=base["apu_slow"] * 1000,
-            tctl_temp=base.get("tctl"),
-        )
 
     def _boot_id(self) -> str:
         try:
@@ -1117,11 +1094,7 @@ class Plugin:
         ppt: Dict[str, Any] = {"available": self._ppt_available()}
         if ppt["available"]:
             watts = caps.default_tdp if tdp_watts is None else tdp_watts
-            base = self.persistent.get("firmware_limits")
-            if tdp_source == "firmware" and base and not self.current_profile.pptCustom:
-                ppt["fast"], ppt["slow"] = base["fast"], base["slow"]
-            else:
-                _, ppt["fast"], ppt["slow"] = self._ppt_limits(self.current_profile, watts)
+            _, ppt["fast"], ppt["slow"] = self._ppt_limits(self.current_profile, watts)
             ppt["fast_max"] = tdp_mod.ppt_ceiling(watts, caps.tdp_fast_max)
             ppt["slow_max"] = tdp_mod.ppt_ceiling(watts, caps.tdp_slow_max)
         return {
@@ -1366,10 +1339,7 @@ class Plugin:
             # The ACPI platform profile rewrites the SMU power table for the
             # mode it selects. Restore the profile's own watt value so the
             # slider keeps describing the hardware after a profile change.
-            if key == "platformProfile" and (
-                profile_data.tdp is not None
-                or self._effective_tdp(profile_data)[1] == "derived"
-            ):
+            if key == "platformProfile" and self._effective_tdp(profile_data)[1] != "firmware":
                 if not self._apply_power(profile_data):
                     any_failure = True
                     decky_plugin.logger.warning(

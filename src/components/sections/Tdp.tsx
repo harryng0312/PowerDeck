@@ -18,12 +18,15 @@ export function TdpSection({ softMode = false }: TdpSectionProps) {
   const range = state.capabilities.tdp_range;
   const min = softMode ? limits.min : range.slider_min;
   const max = softMode ? limits.max : range.slider_max;
-  // Without a value of its own a profile follows the other power source
-  // ("derived") or leaves the BIOS limit in place ("firmware"). The first
-  // drag commits a value into the profile and it stops following.
+  // Without a value of its own a profile follows the other power source, then
+  // the Default profile, then a share of the BIOS limit. The first drag commits
+  // a value into the profile and it stops following.
   const { watts, source } = state.capabilities.tdp;
   const managed = profileTdp != null;
   const onBattery = state.current_profile_id.endsWith("_battery");
+  const sourceNames: Record<string, string> = {
+    derived: "auto", reduced: "auto", inherited: "from Default",
+  };
   const tdp = Math.min(Math.max(watts ?? limits.current ?? min, min), max);
   // A part can be rated to a burst figure it cannot hold indefinitely.
   // The 395 tops out at 120W cTDP but measures a 100W slow ceiling, so a
@@ -79,7 +82,7 @@ export function TdpSection({ softMode = false }: TdpSectionProps) {
           displayValue={
             source === "set"
               ? `${tdp} Watts`
-              : `${tdp} Watts (${source === "derived" ? "auto" : source})`
+              : `${tdp} Watts (${sourceNames[source] ?? source})`
           }
           onChange={(value) => applySettings({ tdp: value })}
           description={
@@ -91,9 +94,13 @@ export function TdpSection({ softMode = false }: TdpSectionProps) {
                   : `Range: ${min}-${max}W`
                 : source === "derived"
                   ? `${onBattery ? "2/3 of plugged-in" : "3/2 of battery"} TDP. Move to set your own. Range: ${min}-${max}W`
-                  : source === "default"
-                    ? `Firmware limit unreadable, using the default. Move to set. Range: ${min}-${max}W`
-                    : `Not managed by PowerDeck - firmware limit. Move to set. Range: ${min}-${max}W`
+                  : source === "inherited"
+                    ? `From the Default profile. Move to set your own. Range: ${min}-${max}W`
+                    : source === "reduced"
+                      ? `Reduced from the firmware limit. Move to set your own. Range: ${min}-${max}W`
+                      : source === "default"
+                        ? `Firmware limit unreadable, using the default. Move to set. Range: ${min}-${max}W`
+                        : `Not managed by PowerDeck - firmware limit. Move to set. Range: ${min}-${max}W`
           }
         />
       </PanelSectionRow>

@@ -57,7 +57,7 @@ class UnreadableBiosTests(unittest.TestCase):
 
     def test_a_readable_bios_limit_wins(self):
         p = _on("AMD Ryzen Z1 Extreme", bios=BIOS)
-        self.assertEqual(p._effective_tdp(p.current_profile), (45, "firmware"))
+        self.assertEqual(p._effective_tdp(p.current_profile), (30, "reduced"))
 
     def test_other_chips_still_write_nothing(self):
         p = _on("AMD Ryzen Z2 Go")

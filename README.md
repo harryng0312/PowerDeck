@@ -9,6 +9,7 @@ Plugin [Decky Loader](https://decky.xyz) để chỉnh công suất, CPU, GPU, q
 - **TDP** theo watt, kèm `Custom PPT` (fPPT/sPPT) và giới hạn dải thanh trượt.
 - **Giới hạn công suất theo máy**: không profile nào đặt được quá mức trong bảng bên dưới.
 - **Profile theo từng game**, riêng cho lúc cắm sạc và lúc dùng pin. Chưa đặt TDP cho pin thì plugin lấy 2/3 mức cắm sạc.
+- **Game chưa chỉnh TDP** lấy TDP của profile `Default`. `Default` cũng chưa chỉnh thì tính từ mức BIOS: đến 54W lấy 2/3, phần vượt cộng thêm 1/4 (BIOS 45W → 30W cắm sạc, 20W dùng pin).
 - **Chuyển `Plugged in` / `Battery` bằng tay** để chỉnh và dùng thử profile kia mà không cần cắm, rút sạc. Plugin tự quay về nguồn thật khi bạn cắm/rút sạc, đổi game hoặc khởi động lại.
 - **CPU**: số nhân, SMT, boost, governor, EPP.
 - **GPU**: chế độ và xung nhịp.

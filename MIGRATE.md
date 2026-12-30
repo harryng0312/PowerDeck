@@ -41,8 +41,8 @@ the slider. The `_EX` build treats any saved value as your own choice.
 
 | How you run it | Result |
 | --- | --- |
-| With `--reset-tdp` | TDP is cleared in every profile. On AC the BIOS value is used, on battery 2/3 of it. |
-| Without it | Old TDP values are kept. A profile that already has a TDP does not get the 2/3 rule. |
+| With `--reset-tdp` | TDP is cleared in every profile. Plugged in you get 2/3 of the BIOS value up to 54 W (plus a quarter of the rest), on battery 2/3 of that. |
+| Without it | Old TDP values are kept. A profile that already has a TDP does not get these rules. |
 
 Other profile settings (EPP, governor, fan, GPU) are kept either way.
 
@@ -70,8 +70,8 @@ BIOS values.
 
 ## Verify
 
-- The TDP slider reads `(auto)` or `(firmware)` if you used `--reset-tdp`.
-- The TDP section has the **Custom PPT** and **Custom TDP Range** toggles.
+- The TDP slider reads `(auto)` if you used `--reset-tdp`.
+- The TDP section has the **Custom PPT** toggle and the **TDP Min / Max** slider.
 - The per-game profile toggle is set the way you want. Very old versions stored
   this toggle elsewhere, so you may have to turn it on or off again.
 - Unplug the charger and plug it back in: the TDP should change on its own.
