@@ -79,7 +79,7 @@ export function TdpSection({ softMode = false }: TdpSectionProps) {
           displayValue={
             source === "set"
               ? `${tdp} Watts`
-              : `${tdp} Watts (${source === "derived" ? "auto" : "firmware"})`
+              : `${tdp} Watts (${source === "derived" ? "auto" : source})`
           }
           onChange={(value) => applySettings({ tdp: value })}
           description={
@@ -91,7 +91,9 @@ export function TdpSection({ softMode = false }: TdpSectionProps) {
                   : `Range: ${min}-${max}W`
                 : source === "derived"
                   ? `${onBattery ? "2/3 of plugged-in" : "3/2 of battery"} TDP. Move to set your own. Range: ${min}-${max}W`
-                  : `Not managed by PowerDeck - firmware limit. Move to set. Range: ${min}-${max}W`
+                  : source === "default"
+                    ? `Firmware limit unreadable, using the default. Move to set. Range: ${min}-${max}W`
+                    : `Not managed by PowerDeck - firmware limit. Move to set. Range: ${min}-${max}W`
           }
         />
       </PanelSectionRow>

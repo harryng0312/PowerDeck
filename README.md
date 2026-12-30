@@ -42,6 +42,7 @@ Giới hạn công suất tính bằng watt: duy trì / chậm (sPPT) / nhanh (f
 | OneXPlayer chip AMD (F1, 2, X1, G1 A) | 30 / 32 / 41 | Không | Chưa |
 | MSI Claw A8 (AMD) | 35 / 40 / 48 | Không | Chưa |
 
+- Nếu plugin không đọc được mức TDP của BIOS, máy dùng chip Z1 Extreme, Z2 Extreme, HX 370/375, 7840U hoặc 8840U sẽ mặc định 25W khi cắm sạc (17W khi dùng pin), cho tới khi bạn tự đặt. Win 5 không áp dụng.
 - Số liệu của Win 5 lấy từ BIOS. Các máy còn lại lấy từ công cụ cộng đồng ([hhd](https://github.com/hhd-dev/hhd)), không phải thông số của hãng.
 - Máy AMD không có trong bảng vẫn chạy, nhưng chỉ bị giới hạn theo chip, có thể cao hơn mức máy chịu được.
 - **Chip Intel chưa được hỗ trợ**: plugin chỉ hiện thông báo và không thay đổi gì.

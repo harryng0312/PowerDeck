@@ -127,6 +127,24 @@ def device_power_cap() -> Optional[PowerCap]:
     return None
 
 
+# What these handheld chips start at when the BIOS limit cannot be read: the
+# Z1/Z2 Extreme, Ryzen AI HX 370/375 and the 7840U/8840U.
+FALLBACK_TDP_W = 25
+FALLBACK_TDP_CHIPS = re.compile(r"Z[12] Extreme|HX (PRO )?37[05]\b|\b[78]840U\b")
+
+
+def fallback_tdp(cpu_name: str) -> Optional[int]:
+    """Watts to start at for `cpu_name`, or None to leave the BIOS alone."""
+    if not FALLBACK_TDP_CHIPS.search(cpu_name or ""):
+        return None
+    # The Win 5 keeps its BIOS in charge.
+    if (read_sysfs("/sys/class/dmi/id/sys_vendor"),
+            read_sysfs("/sys/class/dmi/id/product_name")) == ("GPD", "G1618-05"):
+        return None
+    cap = device_power_cap()
+    return min(FALLBACK_TDP_W, cap.stapm) if cap else FALLBACK_TDP_W
+
+
 # Highest the fast/slow PPT windows may sit above STAPM.
 PPT_HEADROOM_PERCENT = 30
 

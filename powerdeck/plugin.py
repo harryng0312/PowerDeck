@@ -888,8 +888,9 @@ class Plugin:
 
         "set": the user's own value. "derived": computed from the other power
         source, or from the BIOS limit on battery. "firmware": the BIOS owns
-        the limit; watts is its STAPM, or None when it was never read. Derived
-        values are never stored, so they follow later changes.
+        the limit; watts is its STAPM, or None when it was never read.
+        "default": the BIOS limit cannot be read and the chip has a fallback.
+        Derived and default values are never stored, so they follow later changes.
         """
         if profile.tdp is not None:
             # A value saved above the maker's rating is applied at the rating.
@@ -914,7 +915,12 @@ class Plugin:
             return scaled(sibling.tdp), "derived"
         base = self.persistent.get("firmware_limits")
         if not base:
-            return None, "firmware"
+            fallback = tdp_mod.fallback_tdp(caps.cpu_name)
+            if not fallback:
+                return None, "firmware"
+            if on_battery:
+                return scaled(fallback), "derived"
+            return fallback, "default"
         if on_battery:
             return scaled(base["stapm"]), "derived"
         return base["stapm"], "firmware"

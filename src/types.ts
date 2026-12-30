@@ -238,8 +238,9 @@ export interface BackendState {
       slow_max?: number | null;
       burst_delta?: number | null;
     };
-    // "derived": computed from the other power source; "firmware": BIOS limit.
-    tdp: { watts: number | null; source: "set" | "derived" | "firmware" };
+    // "derived": computed from the other power source; "firmware": BIOS limit;
+    // "default": the chip's fallback where the BIOS limit cannot be read.
+    tdp: { watts: number | null; source: "set" | "derived" | "firmware" | "default" };
     tdp_range: TdpRange;
     ppt: PptState;
     tdp_control: TdpControlAvailability;
