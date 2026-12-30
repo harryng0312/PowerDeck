@@ -21,7 +21,7 @@ git submodule update --init RyzenAdj
 # ryzenadj must be a Linux x86_64 binary, whatever this machine is.
 in_container docker.io/library/debian:bookworm bash -c '
   set -e
-  apt-get update -qq && apt-get install -y -qq cmake g++ make libpci-dev >/dev/null
+  apt-get update -qq && apt-get install -y -qq cmake g++ make pkg-config libpci-dev >/dev/null
   cmake -S RyzenAdj -B out/ryzenadj-build -DCMAKE_BUILD_TYPE=Release
   cmake --build out/ryzenadj-build -j"$(nproc)"'
 
