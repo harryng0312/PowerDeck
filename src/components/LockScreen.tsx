@@ -8,7 +8,7 @@ const TEXT: Record<LockReason, { title: string; lines: string[] }> = {
   secure_boot: {
     title: "Turn off Secure Boot",
     lines: [
-      "Secure Boot is on, so PowerDeck cannot set power limits. Everything is disabled until it is off.",
+      "Secure Boot is on, so PowerDeck EX cannot set power limits. Everything is disabled until it is off.",
       "1. Restart and open the BIOS/UEFI setup.",
       "2. Set Secure Boot to Disabled.",
       "3. Save and start the system again.",
@@ -18,7 +18,7 @@ const TEXT: Record<LockReason, { title: string; lines: string[] }> = {
   intel: {
     title: "Not supported yet",
     lines: [
-      "Intel processors are not supported yet, so PowerDeck changes nothing on this device.",
+      "Intel processors are not supported yet, so PowerDeck EX changes nothing on this device.",
     ],
   },
 };

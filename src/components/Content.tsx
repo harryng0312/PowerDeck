@@ -65,19 +65,19 @@ function Sections() {
 
   if (loading) {
     return (
-      <PanelSection title="PowerDeck">
+      <PanelSection title="PowerDeck EX">
         <PanelSectionRow>
-          <div style={{ padding: 20, textAlign: "center" }}>Loading PowerDeck...</div>
+          <div style={{ padding: 20, textAlign: "center" }}>Loading PowerDeck EX...</div>
         </PanelSectionRow>
       </PanelSection>
     );
   }
   if (error || !state) {
     return (
-      <PanelSection title="PowerDeck">
+      <PanelSection title="PowerDeck EX">
         <PanelSectionRow>
           <div style={{ padding: 20, color: "#ff6b6b" }}>
-            {error || "Unable to load PowerDeck state"}
+            {error || "Unable to load PowerDeck EX state"}
           </div>
         </PanelSectionRow>
       </PanelSection>

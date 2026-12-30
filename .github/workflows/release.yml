@@ -35,8 +35,8 @@ jobs:
             exit 1
           fi
           VERSION=$(tr -d '\n\r' < VERSION)
-          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+_ppt$'; then
-            echo "::error::VERSION '$VERSION' is not in X.Y.Z_ppt form"
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+_ex$'; then
+            echo "::error::VERSION '$VERSION' is not in X.Y.Z_ex form"
             exit 1
           fi
           case "$GITHUB_REF" in
@@ -206,16 +206,16 @@ jobs:
 
           # The folder inside stays PowerDeck/ so it replaces an existing
           # install and keeps its settings; only the file name is suffixed.
-          ( cd out && zip -r PowerDeck_ppt_fan.zip PowerDeck )
+          ( cd out && zip -r PowerDeck_ex.zip PowerDeck )
 
           echo "=== Zip contents ==="
-          unzip -l out/PowerDeck_ppt_fan.zip
+          unzip -l out/PowerDeck_ex.zip
 
       - name: Publish PowerDeck Artifact
         uses: actions/upload-artifact@v4
         with:
           name: PowerDeck
-          path: out/PowerDeck_ppt_fan.zip
+          path: out/PowerDeck_ex.zip
 
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -245,13 +245,13 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            /tmp/artifacts/PowerDeck/PowerDeck_ppt_fan.zip
+            /tmp/artifacts/PowerDeck/PowerDeck_ex.zip
             migrate.sh
             check.sh
           tag_name: ${{ github.ref_name }}
-          name: "PowerDeck v${{ steps.get_version.outputs.version }}"
+          name: "PowerDeck EX v${{ steps.get_version.outputs.version }}"
           body: |
-            # PowerDeck v${{ steps.get_version.outputs.version }}
+            # PowerDeck EX v${{ steps.get_version.outputs.version }}
 
             Advanced power management plugin for Steam Deck and handheld PCs.
 
@@ -263,7 +263,7 @@ jobs:
             - Per-game profile support
 
             ## Installation
-            1. Download `PowerDeck_ppt_fan.zip` below
+            1. Download `PowerDeck_ex.zip` below
             2. Decky settings: enable Developer Mode
             3. Developer: Install Plugin from ZIP File
 

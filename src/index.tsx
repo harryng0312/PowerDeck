@@ -11,7 +11,7 @@ import { startDisplaySync } from "./display/start";
 const index = definePlugin(() => {
   const stopDisplaySync = startDisplaySync();
   return {
-    title: <div className={staticClasses.Title}>PowerDeck</div>,
+    title: <div className={staticClasses.Title}>PowerDeck EX</div>,
     content: (
       <ErrorBoundary>
         <Content />

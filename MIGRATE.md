@@ -1,10 +1,10 @@
-# Moving from the original PowerDeck to the `_ppt` build
+# Moving from the original PowerDeck to the `_ex` build
 
 For machines that have `fewtarius`'s PowerDeck installed through Decky Loader.
 
 ## Before you start
 
-- Get the three files `PowerDeck_ppt_fan.zip`, `migrate.sh` and `check.sh` from the
+- Get the three files `PowerDeck_ex.zip`, `migrate.sh` and `check.sh` from the
   [Releases](https://github.com/harryng0312/PowerDeck/releases) page. To build
   them yourself, see [BUILD.md](BUILD.md).
 - Put all three in the same folder on the handheld, for example `~/Downloads`.
@@ -19,7 +19,7 @@ For machines that have `fewtarius`'s PowerDeck installed through Decky Loader.
 
    ```bash
    cd ~/Downloads
-   sudo bash check.sh PowerDeck_ppt_fan.zip
+   sudo bash check.sh PowerDeck_ex.zip
    ```
 
    Fix every `FAIL` line before going on. See
@@ -27,7 +27,7 @@ For machines that have `fewtarius`'s PowerDeck installed through Decky Loader.
 3. Run the install script:
 
    ```bash
-   sudo bash migrate.sh PowerDeck_ppt_fan.zip --reset-tdp
+   sudo bash migrate.sh PowerDeck_ex.zip --reset-tdp
    ```
 
 4. **Reboot** (`sudo reboot`). This step is required.
@@ -37,7 +37,7 @@ For machines that have `fewtarius`'s PowerDeck installed through Decky Loader.
 ### Should you use `--reset-tdp`?
 
 The original plugin saves a TDP value into your profiles even if you never moved
-the slider. The `_ppt` build treats any saved value as your own choice.
+the slider. The `_ex` build treats any saved value as your own choice.
 
 | How you run it | Result |
 | --- | --- |
@@ -92,14 +92,14 @@ sudo reboot
 ```
 
 This restores both the plugin and its settings. Changes you made after moving to
-the `_ppt` build are lost.
+the `_ex` build are lost.
 
 ## Notes
 
 - **Updates:** the update button in the plugin downloads from
   `harryng0312/PowerDeck`, not from the original project.
 - **Do not run `install.sh`:** it downloads the original plugin and overwrites
-  the `_ppt` build.
+  the `_ex` build.
 - **Installing without the script:** turn on Developer Mode in Decky, choose
   *Developer → Install Plugin from ZIP File*, then reboot. This way makes no
   backup and does not clear old TDP values.

@@ -1,4 +1,4 @@
-# PowerDeck (`_ppt`)
+# PowerDeck EX
 
 Plugin [Decky Loader](https://decky.xyz) để chỉnh công suất, CPU, GPU, quạt và khung hình cho máy chơi game cầm tay chạy Linux. Đây là bản fork của [fewtarius/PowerDeck](https://github.com/fewtarius/PowerDeck).
 
@@ -59,7 +59,7 @@ Giới hạn công suất tính bằng watt: duy trì / chậm (sPPT) / nhanh (f
 2. Vào **Developer → Install Plugin from URL** và dán:
 
    ```
-   https://github.com/harryng0312/PowerDeck/releases/latest/download/PowerDeck_ppt_fan.zip
+   https://github.com/harryng0312/PowerDeck/releases/latest/download/PowerDeck_ex.zip
    ```
 
    Hoặc tải file đó từ [Releases](https://github.com/harryng0312/PowerDeck/releases/latest) rồi chọn **Install Plugin from ZIP File**.
@@ -70,7 +70,7 @@ Giới hạn công suất tính bằng watt: duy trì / chậm (sPPT) / nhanh (f
 **Kiểm tra máy trước khi cài** (chỉ đọc, không thay đổi gì): tải `check.sh` và file zip từ Releases vào cùng một thư mục, rồi chạy trong Konsole:
 
 ```bash
-sudo bash check.sh PowerDeck_ppt_fan.zip
+sudo bash check.sh PowerDeck_ex.zip
 ```
 
 Trên Bazzite, nếu `ryzenadj` báo lỗi truy cập bộ nhớ:
@@ -102,7 +102,7 @@ Cần git, python3 và Podman hoặc Docker.
 ```bash
 git clone -b develop https://github.com/harryng0312/PowerDeck.git
 cd PowerDeck
-./package.sh   # ra out/PowerDeck_ppt_fan.zip
+./package.sh   # ra out/PowerDeck_ex.zip
 ```
 
 ## Giấy phép

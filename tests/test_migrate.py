@@ -27,10 +27,10 @@ class MigrateTests(unittest.TestCase):
         self.profile = self.settings / "profiles/00000000_ac.json"
         self.profile.write_text(json.dumps({"tdp": 25, "epp": "power"}))
 
-        self.zip = self.tmp / "PowerDeck_ppt_fan.zip"
+        self.zip = self.tmp / "PowerDeck_ex.zip"
         with zipfile.ZipFile(self.zip, "w") as zf:
             zf.writestr("PowerDeck/plugin.json", '{"name": "PowerDeck"}')
-            zf.writestr("PowerDeck/VERSION", "1.0.92_ppt\n")
+            zf.writestr("PowerDeck/VERSION", "1.0.95_ex\n")
             zf.writestr("PowerDeck/RyzenAdj/build/ryzenadj", "bin")
 
         self.calls = self.tmp / "systemctl.log"
@@ -61,7 +61,7 @@ class MigrateTests(unittest.TestCase):
         result = self.run_script(str(self.zip))
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual((self.plugin / "VERSION").read_text(), "1.0.92_ppt\n")
+        self.assertEqual((self.plugin / "VERSION").read_text(), "1.0.95_ex\n")
         self.assertFalse((self.plugin / "old_only.py").exists())
         self.assertTrue(os.access(self.plugin / "RyzenAdj/build/ryzenadj", os.X_OK))
         self.assertEqual(json.loads(self.profile.read_text())["tdp"], 25)

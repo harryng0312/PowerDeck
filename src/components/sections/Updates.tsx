@@ -202,7 +202,7 @@ export function UpdatesSection({ locked }: { locked?: boolean }) {
               gap: 4,
             }}
           >
-            <div style={{ fontWeight: 500 }}>PowerDeck v{state.plugin_version}</div>
+            <div style={{ fontWeight: 500 }}>PowerDeck EX v{state.plugin_version}</div>
             <div
               style={{
                 fontSize: "0.9em",

@@ -38,10 +38,10 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, PowerDeckE
   render() {
     if (this.state.hasError) {
       return (
-        <PanelSection title="PowerDeck - Error">
+        <PanelSection title="PowerDeck EX - Error">
           <PanelSectionRow>
             <div style={{ padding: 16, color: "#ff6b6b" }}>
-              <div style={{ marginBottom: 8 }}>PowerDeck hit an error. Recovering in 5s...</div>
+              <div style={{ marginBottom: 8 }}>PowerDeck EX hit an error. Recovering in 5s...</div>
               <div style={{ fontSize: "0.8em", color: "#888" }}>
                 {this.state.error?.message || "Unknown error"}
               </div>
