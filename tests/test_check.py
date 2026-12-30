@@ -91,7 +91,7 @@ class CheckTests(unittest.TestCase):
         self.assertIn("WARN  Handheld Daemon is running", result.stdout)
 
     def test_uses_ryzenadj_from_the_zip_before_install(self):
-        archive = self.tmp / "PowerDeck_ex.zip"
+        archive = self.tmp / "PowerDeck_1.0.96_EX.zip"
         with zipfile.ZipFile(archive, "w") as zf:
             zf.writestr("PowerDeck/RyzenAdj/build/ryzenadj", WORKING)
 
@@ -100,6 +100,18 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("45.000", result.stdout)
         self.assertFalse(self.binary.exists())
+
+    def test_finds_the_newest_zip_next_to_the_script(self):
+        script = self.tmp / "downloads" / "check.sh"
+        self._exe(script, SCRIPT.read_text())
+        for version, chip in (("1.0.99_EX", BLOCKED), ("1.0.100_EX", WORKING)):
+            with zipfile.ZipFile(script.parent / f"PowerDeck_{version}.zip", "w") as zf:
+                zf.writestr("PowerDeck/RyzenAdj/build/ryzenadj", chip)
+
+        result = subprocess.run(["bash", str(script)], env=self.env,
+                                capture_output=True, text=True)
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_no_ryzenadj_anywhere_fails(self):
         result = self.run_script()

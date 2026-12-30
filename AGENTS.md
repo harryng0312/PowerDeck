@@ -315,7 +315,7 @@ test -f dist/index.js
 # Full build (including RyzenAdj)
 ./build.sh
 
-# Installable zip (out/PowerDeck_ex.zip); needs Podman or Docker, see BUILD.md
+# Installable zip (out/PowerDeck_<version>_EX.zip); needs Podman or Docker, see BUILD.md
 ./package.sh
 ```
 

@@ -1,4 +1,4 @@
-"""Self-update behaviour specific to the `_ex` build.
+"""Self-update behaviour specific to the `_EX` build.
 
 The build carries a suffixed version and lives in its own fork, so the
 updater has to ask that fork - asking upstream would offer to replace it.
@@ -51,7 +51,7 @@ class UpdateSourceTests(unittest.TestCase):
 class VersionTests(unittest.TestCase):
     def test_every_version_file_carries_the_ex_suffix(self):
         version = (ROOT / "VERSION").read_text().strip()
-        self.assertRegex(version, r"^\d+\.\d+\.\d+_ex$")
+        self.assertRegex(version, r"^\d+\.\d+\.\d+_EX$")
         for name in ("package.json", "plugin.json"):
             self.assertEqual(json.loads((ROOT / name).read_text())["version"], version, name)
 

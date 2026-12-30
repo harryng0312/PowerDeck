@@ -56,21 +56,16 @@ Giới hạn công suất tính bằng watt: duy trì / chậm (sPPT) / nhanh (f
 ## Cài đặt plugin
 
 1. Trong Decky: mở cài đặt, bật **Developer Mode**.
-2. Vào **Developer → Install Plugin from URL** và dán:
-
-   ```
-   https://github.com/harryng0312/PowerDeck/releases/latest/download/PowerDeck_ex.zip
-   ```
-
-   Hoặc tải file đó từ [Releases](https://github.com/harryng0312/PowerDeck/releases/latest) rồi chọn **Install Plugin from ZIP File**.
-3. Mở menu Quick Access, chọn PowerDeck và kiểm tra tên máy, mức TDP tối đa đúng như bảng trên.
+2. Mở [trang Releases](https://github.com/harryng0312/PowerDeck/releases/latest) và tìm file `PowerDeck_<version>_EX.zip`.
+3. Vào **Developer → Install Plugin from URL** rồi dán link của file đó, hoặc tải file về và chọn **Install Plugin from ZIP File**.
+4. Mở menu Quick Access, chọn PowerDeck và kiểm tra tên máy, mức TDP tối đa đúng như bảng trên.
 
 **Đang dùng PowerDeck gốc của fewtarius?** Làm theo [MIGRATE.md](MIGRATE.md) để sao lưu và chuyển sang. Đừng dùng `install.sh`: script đó tải bản gốc, không phải bản này.
 
 **Kiểm tra máy trước khi cài** (chỉ đọc, không thay đổi gì): tải `check.sh` và file zip từ Releases vào cùng một thư mục, rồi chạy trong Konsole:
 
 ```bash
-sudo bash check.sh PowerDeck_ex.zip
+sudo bash check.sh PowerDeck_*_EX.zip
 ```
 
 Trên Bazzite, nếu `ryzenadj` báo lỗi truy cập bộ nhớ:
@@ -80,20 +75,28 @@ sudo rpm-ostree kargs --append-if-missing=iomem=relaxed
 sudo reboot
 ```
 
-## Cài app Desktop Mode (không bắt buộc)
+## App Desktop Mode (không bắt buộc, không cần cài)
 
-Cài plugin trước. Sau đó, trong Desktop Mode, tải [PowerDeck_desktop.tar.gz](https://github.com/harryng0312/PowerDeckDesktop/releases/latest/download/PowerDeck_desktop.tar.gz) và chạy:
+App desktop **không bắt buộc**: mọi chức năng đã có trong plugin. Nếu muốn dùng chuột hoặc cảm ứng trong Desktop Mode, bạn **không cần cài**, chỉ giải nén rồi chạy.
+
+Cài plugin trước. Sau đó tải file `PowerDeck_desktop_<version>_EX.tar.gz` từ [trang Releases](https://github.com/harryng0312/PowerDeck/releases/latest) và chạy:
 
 ```bash
-tar -xzf PowerDeck_desktop.tar.gz
+tar -xzf PowerDeck_desktop_*_EX.tar.gz
+./PowerDeckDesktop/app/powerdeck-desktop
+```
+
+Nếu muốn có biểu tượng ngoài Desktop và trong menu ứng dụng thì chạy thêm (không cần `sudo`):
+
+```bash
 bash PowerDeckDesktop/install.sh
 ```
 
 ## Cập nhật và gỡ
 
-- **Cập nhật plugin:** tab **More → Check for Updates**, hoặc cài lại bằng URL ở trên. Cài lại app desktop khi plugin lên bản mới.
+- **Cập nhật plugin:** tab **More → Check for Updates**, hoặc cài lại file mới nhất từ Releases. App desktop cũng nên tải bản mới theo plugin.
 - **Gỡ plugin:** gỡ trong cài đặt của Decky.
-- **Gỡ app desktop:** `bash PowerDeckDesktop/install.sh --uninstall`
+- **Gỡ app desktop:** xoá thư mục đã giải nén. Nếu đã chạy `install.sh` thì chạy thêm `bash PowerDeckDesktop/install.sh --uninstall`.
 
 ## Build từ mã nguồn
 
@@ -102,7 +105,7 @@ Cần git, python3 và Podman hoặc Docker.
 ```bash
 git clone -b develop https://github.com/harryng0312/PowerDeck.git
 cd PowerDeck
-./package.sh   # ra out/PowerDeck_ex.zip
+./package.sh   # ra out/PowerDeck_<version>_EX.zip
 ```
 
 ## Giấy phép
