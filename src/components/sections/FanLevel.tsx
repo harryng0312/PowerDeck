@@ -60,18 +60,18 @@ export function FanLevelSection() {
       .catch(() => {});
   };
 
-  const saveCurve = (percents: number[]) => {
-    // Show it now; the backend answers with the curve it will actually use.
-    const withCurve = (values: number[]) => (seen: FanControlState | null) => {
-      const base = seen ?? fan;
-      const points = base.curves.custom.map(([temp], i): [number, number] => [temp, values[i]]);
-      return { ...base, curves: { ...base.curves, custom: points } };
-    };
-    setLive(withCurve(percents));
-    setFanCurve(percents)
-      .then((used) => used && setLive(withCurve(used)))
-      .catch(() => {});
-  };
+  // The backend answers with the curve it will use, or null if it refused.
+  const saveCurve = (points: [number, number][]) =>
+    setFanCurve(points)
+      .then((used) => {
+        if (!used) return false;
+        setLive((seen) => {
+          const base = seen ?? fan;
+          return { ...base, curves: { ...base.curves, custom: used } };
+        });
+        return true;
+      })
+      .catch(() => false);
 
   return (
     <PanelSection title="Fan">
@@ -103,7 +103,8 @@ export function FanLevelSection() {
         <FanCurveEditor
           key={level}
           points={curve ?? []}
-          floors={fan.custom_min}
+          floor={fan.custom_floor ?? []}
+          defaults={fan.curves.default ?? []}
           editable={level === "custom"}
           temp={fan.temp}
           rpm={fan.rpm}
