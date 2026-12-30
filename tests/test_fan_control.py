@@ -296,6 +296,9 @@ def _run(coro):
         loop.close()
 
 
+FLOOR_CURVE = [[45, 20], [60, 20], [70, 30], [80, 50], [90, 80]]
+
+
 class CustomCurveTests(unittest.TestCase):
     def test_starts_as_a_copy_of_default(self):
         FakeHwmon(self)
@@ -307,30 +310,56 @@ class CustomCurveTests(unittest.TestCase):
         c = controller(self)
         c.set_level("custom")
         self.assertEqual(hw.percent(), 60)
-        c.set_custom([20, 20, 30, 50, 80])
+        c.set_custom(FLOOR_CURVE)
         self.assertEqual(hw.percent(), 30, "no 10 s hold after an edit")
 
-    def test_the_fan_cannot_be_stopped_or_slow_down_as_it_gets_hotter(self):
+    def test_takes_from_two_to_ten_points(self):
         FakeHwmon(self)
         c = controller(self)
-        self.assertEqual(c.set_custom([0, 0, 0, 0, 0]), [20, 20, 30, 50, 80])
-        self.assertEqual(c.set_custom([90, 40, 50, 60, 85]), [90, 90, 90, 90, 90])
-        self.assertEqual(c.set_custom([25, 45.0, 65, 85, 250]), [25, 45, 65, 85, 100])
-        self.assertEqual(c.status()["custom_min"], [20, 20, 30, 50, 80])
+        self.assertEqual(c.set_custom([[40, 20], [90, 80]]), [[40, 20], [90, 80]])
+        ten = [[40 + 5 * i, 80] for i in range(9)] + [[90, 80]]
+        self.assertEqual(c.set_custom(ten), ten)
+        self.assertEqual(c.status()["curves"]["custom"], ten)
 
-    def test_rejects_anything_but_five_numbers(self):
+    def test_raises_percent_to_the_floor_and_the_point_before(self):
+        FakeHwmon(self)
+        c = controller(self)
+        self.assertEqual(c.set_custom([[50, 0], [75, 0], [90, 0]]),
+                         [[50, 20], [75, 40], [90, 80]])
+        self.assertEqual(c.set_custom([[50, 90], [75, 30], [90, 250]]),
+                         [[50, 90], [75, 90], [90, 100]])
+        self.assertEqual(c.status()["custom_floor"],
+                         [[40, 20], [60, 20], [70, 30], [80, 50], [90, 80]])
+
+    def test_rejects_a_broken_curve(self):
         FakeHwmon(self)
         c = controller(self)
         before = c.status()["curves"]["custom"]
-        for bad in (None, [], [50, 60], "55555", [None] * 5, ["a"] * 5, [float("nan")] * 5):
+        bad_curves = (
+            None, [], "55555", [[90, 80]],
+            [[40 + i, 80] for i in range(10)] + [[90, 80]],  # eleven points
+            [[50, 30], [50, 40], [90, 80]],  # same temperature twice
+            [[60, 30], [50, 40], [90, 80]],  # temperature falls
+            [[39, 30], [90, 80]],            # below the range
+            [[50, 30], [89, 80]],            # does not end at 90
+            [[50, None], [90, 80]], [["a", 30], [90, 80]], [[50], [90, 80]],
+            [[50, float("nan")], [90, 80]], [None] * 5,
+        )
+        for bad in bad_curves:
             self.assertIsNone(c.set_custom(bad), bad)
         self.assertEqual(c.status()["curves"]["custom"], before)
+
+    def test_reads_a_curve_saved_as_five_percents(self):
+        FakeHwmon(self)
+        c = controller(self)
+        self.assertEqual(c.set_custom([25, 45, 65, 85, 100]),
+                         [[45, 25], [60, 45], [70, 65], [80, 85], [90, 100]])
 
     def test_editing_it_leaves_other_levels_alone(self):
         hw = FakeHwmon(self, cpu=70)
         c = controller(self)
         c.set_level("default")
-        c.set_custom([100] * 5)
+        c.set_custom([[40, 100], [90, 100]])
         self.assertEqual(hw.percent(), 60)
 
 
@@ -347,8 +376,9 @@ class PluginTests(unittest.TestCase):
         hw = FakeHwmon(self, cpu=70)
         first = self._plugin()
         self.addCleanup(first.persistent.set, "fan_custom_curve", None)
-        self.assertEqual(_run(first.set_fan_curve([30, 50, 70, 90, 100])), [30, 50, 70, 90, 100])
-        self.assertIsNone(_run(first.set_fan_curve([1])))
+        points = [[50, 40], [70, 70], [90, 100]]
+        self.assertEqual(_run(first.set_fan_curve(points)), points)
+        self.assertIsNone(_run(first.set_fan_curve([[90, 80]])))
         second = self._plugin()
         second.initialize()
         _run(second.set_fan_level("custom"))

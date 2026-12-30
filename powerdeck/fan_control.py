@@ -33,10 +33,14 @@ AUTO = "auto"
 CUSTOM = "custom"
 # The order of the slider: the device, the user's own curve, then ours.
 LEVELS = (AUTO, CUSTOM, "default", "quiet", "balanced", "cooling", "max")
-# The curve the user draws: fixed temperatures, one percent for each. The
-# floors keep it from stopping the fan on a hot chip.
-CUSTOM_TEMPS = (45, 60, 70, 80, 90)
-CUSTOM_MIN = (20, 20, 30, 50, 80)
+# The curve the user draws: 2 to 10 points, the last one fixed at TEMP_MAX.
+TEMP_MIN, TEMP_MAX = 40, 90
+MIN_POINTS, MAX_POINTS = 2, 10
+# Lowest percent allowed by temperature. It must stay convex: then a straight
+# segment between two points above it is above it too.
+CUSTOM_FLOOR = ((40, 20), (60, 20), (70, 30), (80, 50), (90, 80))
+# A curve saved by an earlier version is one percent at each of these.
+LEGACY_TEMPS = (45, 60, 70, 80, 90)
 # Full speed from here up, whatever a curve file says.
 SAFETY_TEMP_C = 88
 TICK_S = 2
@@ -114,20 +118,37 @@ def stop_watchdog(proc: subprocess.Popen) -> None:
         proc.kill()
 
 
-def clean_custom(percents) -> Optional[List[int]]:
-    """A usable custom curve out of `percents`, or None if it is not one.
+def _number(value) -> bool:
+    return (isinstance(value, (int, float)) and not isinstance(value, bool)
+            and math.isfinite(value))
 
-    Each point is held between its floor and 100, and never below the point
-    before it: a fan must not slow down as the chip gets hotter.
+
+def clean_custom(points) -> Optional[List[List[int]]]:
+    """A usable custom curve out of `points`, or None if it is not one.
+
+    A wrong shape is refused. A percent that is too low is raised to the floor
+    and to the point before it: a fan must not slow down as the chip gets
+    hotter.
     """
-    if not isinstance(percents, (list, tuple)) or len(percents) != len(CUSTOM_TEMPS):
+    if not isinstance(points, (list, tuple)):
         return None
-    cleaned: List[int] = []
-    for value, floor in zip(percents, CUSTOM_MIN):
-        if not isinstance(value, (int, float)) or not math.isfinite(value):
+    if len(points) == len(LEGACY_TEMPS) and all(_number(v) for v in points):
+        points = list(zip(LEGACY_TEMPS, points))
+    if not MIN_POINTS <= len(points) <= MAX_POINTS:
+        return None
+    cleaned: List[List[int]] = []
+    for pair in points:
+        if (not isinstance(pair, (list, tuple)) or len(pair) != 2
+                or not all(_number(v) for v in pair)):
             return None
-        previous = cleaned[-1] if cleaned else 0
-        cleaned.append(max(previous, floor, min(100, int(round(value)))))
+        temp, percent = (int(math.floor(v + 0.5)) for v in pair)
+        if not TEMP_MIN <= temp <= TEMP_MAX or (cleaned and temp <= cleaned[-1][0]):
+            return None
+        previous = cleaned[-1][1] if cleaned else 0
+        floor = interpolate(CUSTOM_FLOOR, temp)
+        cleaned.append([temp, max(previous, floor, min(100, percent))])
+    if cleaned[-1][0] != TEMP_MAX:
+        return None
     return cleaned
 
 
@@ -143,12 +164,9 @@ class FanController:
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
         self._curves = load_curves()
-        base = self._curves.get("default")
-        if base:
-            # Until the user draws one, custom is a copy of default.
-            self._curves[CUSTOM] = Curve(
-                tuple((t, interpolate(base.points, t)) for t in CUSTOM_TEMPS),
-                base.fall_delay_s)
+        # Until the user draws one, custom is a copy of default.
+        if "default" in self._curves:
+            self._curves[CUSTOM] = self._curves["default"]
         self._recent: Deque[Tuple[float, int]] = deque()
         self._controlling = False
         self.level = AUTO
@@ -170,14 +188,14 @@ class FanController:
             self.tick()
             return level == AUTO or gpd_fan.is_available()
 
-    def set_custom(self, percents) -> Optional[List[int]]:
+    def set_custom(self, points) -> Optional[List[List[int]]]:
         """Replace the custom curve. Returns the curve as it will be used."""
-        cleaned = clean_custom(percents)
+        cleaned = clean_custom(points)
         with self._lock:
             if cleaned is None or CUSTOM not in self._curves:
                 return None
             self._curves[CUSTOM] = self._curves[CUSTOM]._replace(
-                points=tuple(zip(CUSTOM_TEMPS, cleaned)))
+                points=tuple((t, p) for t, p in cleaned))
             if self.level == CUSTOM:
                 # An edit shows at once; the fall delay is for temperature.
                 self._recent.clear()
@@ -278,7 +296,7 @@ class FanController:
             "available": available,
             "levels": [name for name in LEVELS if name == AUTO or name in self._curves],
             "curves": {name: list(map(list, c.points)) for name, c in self._curves.items()},
-            "custom_min": list(CUSTOM_MIN),
+            "custom_floor": [list(point) for point in CUSTOM_FLOOR],
             "level": self.level,
             "percent": self.percent,
             "temp": gpd_fan.read_temp() if available else None,

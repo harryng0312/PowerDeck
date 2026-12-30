@@ -1150,9 +1150,9 @@ class Plugin:
         self.persistent.set("fan_level", level)
         return True
 
-    async def set_fan_curve(self, percents: List[int]) -> Optional[List[int]]:
+    async def set_fan_curve(self, points: List[List[int]]) -> Optional[List[List[int]]]:
         """Save the custom fan curve. Returns it as used, or None if refused."""
-        cleaned = self.fan.set_custom(percents)
+        cleaned = self.fan.set_custom(points)
         if cleaned is not None:
             self.persistent.set("fan_custom_curve", cleaned)
         return cleaned
